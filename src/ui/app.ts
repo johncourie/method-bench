@@ -2,7 +2,7 @@
 
 import type { Method } from "../engine/types.ts";
 import { Lab, loadSession, newSession, saveSession, type Catalog } from "../lab/session.ts";
-import type { AnalysisSettings, PredictionCheck, SampleSpec, StressAgent } from "../lab/types.ts";
+import type { AnalysisSettings, PredictionCheck, SampleSpec, StressAgent, Variable } from "../lab/types.ts";
 import { clear, h, resetIds, slug } from "./dom.ts";
 import { closeGloss } from "./glossary.ts";
 import { progress, roomOf, ROOMS, UTILITY, VIEW_LABEL, waitingFor } from "./rooms.ts";
@@ -77,7 +77,7 @@ export class App {
   /** Compare runs: which runs, what colour stands for, and how far apart the traces sit. */
   compare: { runs: Set<number>; touched: boolean; by: "run" | "sample" | "column" | "buffer" | "temp" | "ph" | "flow" | "tg" | "phi0" | "inj"; spacing: number; normalise: boolean } = { runs: new Set(), touched: false, by: "run", spacing: 0.5, normalise: false };
   /** Bench settings groups that are open. Every group is open when `allSettings` is set. */
-  openGroups = new Set<string>(["sample", "pump", "detector"]);
+  openGroups = new Set<string>(["sample", "pump", "detector", "prediction"]);
   /** Show every setting on the Bench, with nothing folded away. Remembered in this browser. */
   allSettings = false;
   /** The module last chosen on the instrument, whose settings are marked. */
@@ -93,6 +93,10 @@ export class App {
   /** Whether the instrument drawing is shown. */
   showBench = true;
   prediction: PredictionDraft = { text: "", kind: "none", a: "", b: "", value: null };
+  /** The investigation new runs are filed under, or null. */
+  investigation: number | null = null;
+  /** A new investigation being written. */
+  newInvestigation: { open: boolean; question: string; variable: Variable } = { open: false, question: "", variable: "gradient" };
   /** Notebooks loaded for marking. Held in memory only. */
   marked: Marked[] = [];
   instructorCodes = "";
@@ -125,6 +129,7 @@ export class App {
       // Storage blocked: the calm view is used.
     }
     this.lab = new Lab(catalog, session);
+    this.investigation = session.runs[session.runs.length - 1]?.investigation ?? null;
     this.method = structuredClone(this.lab.case.defaultMethod);
     this.sample = this.freshSample();
     const last = session.runs[session.runs.length - 1];
@@ -209,6 +214,8 @@ export class App {
     this.editingEntry = null;
     this.confirming = null;
     this.showStart = false;
+    this.investigation = lab.session.runs[lab.session.runs.length - 1]?.investigation ?? null;
+    this.newInvestigation = { open: false, question: "", variable: "gradient" };
     this.persist();
   }
 
@@ -260,7 +267,7 @@ export class App {
     try {
       let last = null;
       // The clock is read here, at the bench. The notebook and the engine have none.
-      const entry = { at: new Date().toISOString(), prediction: this.prediction.text, check: this.checkFromDraft() };
+      const entry = { at: new Date().toISOString(), prediction: this.prediction.text, check: this.checkFromDraft(), investigation: this.investigation };
       for (let i = 0; i < Math.max(1, Math.min(10, Math.round(this.sample.replicates))); i++) {
         last = this.lab.inject(this.method, this.specFromDraft(), this.sample.diluentPct / 100, entry);
       }

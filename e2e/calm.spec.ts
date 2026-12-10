@@ -122,7 +122,7 @@ test("analysis says what it is waiting for, and coming back finds where you left
   // One named peak in one standard is still not enough to measure with, and the views say what is.
   await page.locator("#name-1-1").selectOption("caf");
   await openView(page, "Quantitation");
-  await expect(page.getByRole("tab", { name: /^Quantitation/ })).toContainText("inject standards at two or more concentrations on the Bench first");
+  await expect(page.getByRole("tab", { name: /^Quantitation/ })).toContainText("inject standards at three or more concentrations on the Bench first");
   await expect(page.getByRole("tab", { name: /^Suitability and validation/ })).toContainText("inject the same standard at least twice on the Bench first");
 
   // Suitability and validation has its own analyte picker.

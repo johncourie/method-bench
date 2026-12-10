@@ -119,6 +119,15 @@ export function compareView(app: App): HTMLElement {
       "section",
       { class: "panel" },
       h("h2", {}, "Runs"),
+      app.lab.session.investigations.length
+        ? h("div", { class: "row", style: "margin-bottom:8px" }, h("span", { class: "muted" }, "Show the runs of:"), app.lab.session.investigations.map((inv) => h("button", { type: "button", class: "small", onClick: () => {
+            c.touched = true;
+            c.runs = new Set(runs.filter((r) => r.investigation === inv.id).map((r) => r.id));
+            const by = ({ temperature: "temp", gradient: "tg", flow: "flow", solvent: "ph", column: "column", detector: "run", sample: "sample" } as const)[inv.variable];
+            c.by = by;
+            app.refresh();
+          } }, `Investigation ${inv.id}`)))
+        : null,
       h("div", { class: "row", style: "margin-bottom:8px" }, h("button", { type: "button", class: "small", onClick: () => { c.touched = true; for (const r of runs) c.runs.add(r.id); app.refresh(); } }, "Tick all"), h("button", { type: "button", class: "small", onClick: () => { c.touched = true; c.runs.clear(); app.refresh(); } }, "Clear")),
       h("div", { class: "scroll", style: "max-height:320px;overflow-y:auto" }, h("table", {}, h("thead", {}, h("tr", {}, h("th", { scope: "col" }, "Run"), h("th", { scope: "col" }, "Show"), h("th", { scope: "col", class: "l" }, "Sample"), h("th", { scope: "col", class: "l" }, "Method"))), h("tbody", {}, pick))),
     ),

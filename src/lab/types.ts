@@ -118,11 +118,50 @@ export interface Reasoning {
   /** Whether the method is changed or kept after this run. */
   decision: "" | "change" | "retain";
   reason: string;
+  /** What this result can establish. */
+  establishes: string;
   /** What this result does not establish. */
   unsupported: string;
   /** The student's account of a prediction that missed. */
   miss: string;
   /** When the after-run fields were last edited, ISO 8601, or null. */
+  editedAt: string | null;
+}
+
+/** The one thing an investigation sets out to vary. Everything else is meant to be held constant. */
+export type Variable = "temperature" | "gradient" | "flow" | "solvent" | "column" | "detector" | "sample";
+
+/** A question the student is trying to answer with a series of runs that differ in one thing. */
+export interface Investigation {
+  id: number;
+  question: string;
+  variable: Variable;
+}
+
+/** What a marker is measured for. The answer decides what evidence a limit on it needs. */
+export type MarkerPurpose = "" | "content" | "identity" | "substitution" | "activity";
+/** How far a number has got toward being a specification. */
+export type LimitStatus = "" | "measured" | "provisional" | "candidate" | "none";
+
+/** A provisional specification for one analyte, proposed by the student from their own results. */
+export interface SpecDraft {
+  tolerancePct: number;
+  purpose: MarkerPurpose;
+  status: LimitStatus;
+  basis: string;
+}
+
+/** The decision the work leads to, and how firmly it stands. */
+export interface Conclusion {
+  decision: "" | "accept" | "reject" | "more";
+  /** What the notebook documents. */
+  evidence: string;
+  /** What is inferred from it. */
+  inference: string;
+  /** What is not known. */
+  unknown: string;
+  /** The single most informative next test, what it holds constant, and what result would reverse the decision. */
+  nextTest: string;
   editedAt: string | null;
 }
 
@@ -135,6 +174,8 @@ export interface RunRecord {
   note: string;
   /** When the injection was made, ISO 8601. Null in notebooks made before version 2. */
   at: string | null;
+  /** The investigation this run belongs to, or null. */
+  investigation: number | null;
   reasoning: Reasoning;
 }
 
@@ -150,6 +191,8 @@ export interface AnalysisSettings {
   excluded: string[];
   integration: { minSignalToNoise: number; tStart: number };
   criteria: { areaRsd: number; resolution: number; symLo: number; symHi: number; plates: number };
+  /** Provisional specifications by analyte. */
+  specs: Record<string, SpecDraft>;
 }
 
 export interface Session {
@@ -171,4 +214,6 @@ export interface Session {
   analysis: AnalysisSettings;
   /** When true, an injection is refused until a prediction has been written for it. */
   requirePrediction: boolean;
+  investigations: Investigation[];
+  conclusion: Conclusion;
 }

@@ -83,3 +83,16 @@ Append-only. Newest last.
 **2026-12-10. The front door teaches one idea with a cartoon, and says it is one.** Three invented compounds and one slider show that a stronger solvent brings peaks out sooner and closer together. It is labelled as a cartoon and is separate from the engine, so that nothing on it can be mistaken for the model or its data. A returning visitor gets a summary of where they left off in its place.
 
 **2026-12-10. Steps that are recorded ask first.** Opening the debrief now takes a second, explicit press. A new notebook can be started at any time from the Overview, with the same warning as before and a way back.
+
+**2026-12-10. Habits of work taken from a course that uses the tool, written fresh.** The instructor of the course the tool must serve shared the pages his students use now. They were read for how he wants students to work, not for content, and nothing was copied from them. Six habits were found that the tool did not yet support, and each was built in general form:
+
+- *One question, one thing changed.* A student can name an investigation and the one variable it changes. The first run filed under it is the reference. The notebook says, before each injection and after it, what differs from the reference and whether the rest was held constant. It warns and does not block: seeing the warning and going ahead is the student's decision, and it is recorded.
+- *A single standard to name a peak* is a choice on the Bench, not a table to fill in.
+- *What a result can establish* is asked beside what it does not support, and observation is asked for before, and apart from, explanation.
+- *A matching retention time is not identity.* Said where a peak in a sample is given a name.
+- *A range only when the results can carry it.* The provisional specification refuses to show a range until there are three standard concentrations, three preparations, results inside the calibrated range, and a peak that is resolved and well above the noise in every run used. It then asks what the compound is measured for and how far the number has got toward being a specification.
+- *A decision that keeps evidence, inference and unknowns apart*, with the one next test whose result could reverse it.
+
+Two things in those pages were not adopted. They show bands moving inside the column; here nothing inside the column is drawn, because that hands the student the answer. They let the student choose which runs enter the record; here every injection is recorded, and the runs with an entry are the ones the report sets out.
+
+**2026-12-10. These additions are part of notebook version 2.** Version 2 had not been released when they were made. A version 2 file written before them loads with the new fields empty.

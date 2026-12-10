@@ -56,6 +56,7 @@ Each assignment code gives a student their own reproducible unknown, with one of
 - **Every number says where it came from.** Each parameter is labelled reported, digitized, fitted or assumed, with its source. [How it works](https://johncourie.github.io/method-bench/#limits) states what the tool cannot tell you.
 - **It is checked against the literature in the open.** Published methods are re-run in the simulator and the differences are shown, including one that does not agree.
 - **The notebook records reasoning, not only runs.** Before an injection the student can write what they expect, and optionally a retention time, a resolution or an elution order to check. The prediction is fixed at injection. Afterwards the notebook shows how the run compared, using the peaks the student named, and asks what they saw, what they take it to mean, what they will do next, and what the run does not support. An instructor can make the prediction compulsory.
+- **It asks for the habits of a careful analyst.** A student can name the question a set of runs is meant to answer and the one thing they will change; the notebook then says whether everything else was held constant. A provisional specification is refused, with reasons, until the results can carry one. The report ends with a decision that keeps evidence, inference and unknowns apart.
 - **The notebook reproduces everything.** One file holds every injection and every processing choice. It gives the same numbers on any machine, which is what an instructor marks from.
 
 ## The instrument

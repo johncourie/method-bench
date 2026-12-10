@@ -6,18 +6,71 @@
 import type { Method } from "../engine/types.ts";
 import type { Executed, Lab } from "./session.ts";
 import { methodKey } from "./session.ts";
-import type { PredictionCheck, Reasoning, RunRecord, Session } from "./types.ts";
+import type { Conclusion, PredictionCheck, Reasoning, RunRecord, Session, Variable } from "./types.ts";
 
 /** Longest text kept in any one reasoning field. */
 export const REASONING_MAX = 4000;
 
 export function emptyReasoning(): Reasoning {
-  return { prediction: "", check: null, observation: "", interpretation: "", decision: "", reason: "", unsupported: "", miss: "", editedAt: null };
+  return { prediction: "", check: null, observation: "", interpretation: "", decision: "", reason: "", establishes: "", unsupported: "", miss: "", editedAt: null };
 }
+
+export function emptyConclusion(): Conclusion {
+  return { decision: "", evidence: "", inference: "", unknown: "", nextTest: "", editedAt: null };
+}
+
+export const VARIABLES: ReadonlyArray<{ id: Variable; label: string }> = [
+  { id: "temperature", label: "Column temperature" },
+  { id: "gradient", label: "Gradient or solvent strength" },
+  { id: "flow", label: "Flow" },
+  { id: "solvent", label: "Solvent A: pH, buffer, or solvent B" },
+  { id: "column", label: "Column" },
+  { id: "detector", label: "Detection" },
+  { id: "sample", label: "What is injected" },
+];
+
+/** Which kinds of thing differ between two runs. Replicates of one vial under one method differ in nothing. */
+export function variablesChanged(a: RunRecord, b: RunRecord): Variable[] {
+  const out: Variable[] = [];
+  const m = a.method;
+  const n = b.method;
+  if (m.tempC !== n.tempC) out.push("temperature");
+  if (JSON.stringify(m.program) !== JSON.stringify(n.program) || m.runTimeMin !== n.runTimeMin) out.push("gradient");
+  if (m.flowMlMin !== n.flowMlMin) out.push("flow");
+  if (m.pH !== n.pH || (m.buffer ?? "") !== (n.buffer ?? "") || m.modifier !== n.modifier) out.push("solvent");
+  if (m.columnId !== n.columnId) out.push("column");
+  if (JSON.stringify(m.detector) !== JSON.stringify(n.detector)) out.push("detector");
+  if (m.injUl !== n.injUl || a.diluentPhi !== b.diluentPhi || JSON.stringify(a.spec) !== JSON.stringify(b.spec)) out.push("sample");
+  return out;
+}
+
+export interface Control {
+  /** The earlier run of the same investigation this one is compared with, or null for the first. */
+  against: RunRecord | null;
+  changed: Variable[];
+  /** Things that changed besides the variable under study. */
+  alsoChanged: Variable[];
+  /** Whether the variable under study changed at all. */
+  variableChanged: boolean;
+}
+
+/**
+ * How a run stands against the first run of its investigation: what changed and what was held.
+ * The first run is the reference, so that a third run is still read against the same baseline.
+ */
+export function controlOf(s: Session, run: RunRecord): Control | null {
+  const inv = s.investigations.find((x) => x.id === run.investigation);
+  if (!inv) return null;
+  const first = s.runs.find((r) => r.investigation === inv.id);
+  if (!first || first.id === run.id) return { against: null, changed: [], alsoChanged: [], variableChanged: false };
+  const changed = variablesChanged(first, run);
+  return { against: first, changed, alsoChanged: changed.filter((v) => v !== inv.variable), variableChanged: changed.includes(inv.variable) };
+}
+
 
 /** True when the student has written anything after the run. */
 export function hasAfterRun(r: Reasoning): boolean {
-  return r.observation !== "" || r.interpretation !== "" || r.decision !== "" || r.reason !== "" || r.unsupported !== "" || r.miss !== "";
+  return r.observation !== "" || r.interpretation !== "" || r.decision !== "" || r.reason !== "" || r.establishes !== "" || r.unsupported !== "" || r.miss !== "";
 }
 
 export type Outcome =

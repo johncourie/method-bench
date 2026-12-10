@@ -4,7 +4,9 @@ import type { App } from "../app.ts";
 import { Chart } from "../chart.ts";
 import { field, fixed, h, select, sig } from "../dom.ts";
 import { methodKey } from "../../lab/session.ts";
-import { chips } from "../glossary.ts";
+import { provisionalRange } from "../../lab/spec.ts";
+import type { LimitStatus, MarkerPurpose } from "../../lab/types.ts";
+import { chips, term } from "../glossary.ts";
 import { methodSummary } from "./instrument.ts";
 
 export function refMethodPicker(app: App): HTMLElement {
@@ -208,6 +210,7 @@ export function quantView(app: App): HTMLElement {
             : null,
         )
       : null,
+    fit ? specPanel(app) : null,
     h(
       "section",
       { class: "panel" },
@@ -215,5 +218,55 @@ export function quantView(app: App): HTMLElement {
       h("div", { class: "scroll" }, h("table", {}, h("thead", {}, h("tr", {}, ["Analyte", "Mean content, mg/g", "Preparations", "RSD, %"].map((x) => h("th", { scope: "col" }, x)))), h("tbody", {}, all.map((a) => h("tr", {}, h("th", { scope: "row" }, app.catalog.solutes.get(a.id)?.name ?? a.id), h("td", {}, a.s ? sig(a.s.mean, 4) : "not determined"), h("td", {}, a.s ? String(a.s.n) : ""), h("td", {}, a.s && Number.isFinite(a.s.rsd) ? fixed(a.s.rsd, 1) : "")))))),
       h("ul", { style: "margin-top:8px" }, totalsList(app, byId)),
     ),
+  );
+}
+
+export const PURPOSES: ReadonlyArray<{ value: MarkerPurpose; label: string }> = [
+  { value: "", label: "Not decided" },
+  { value: "content", label: "Content: to check the label claim" },
+  { value: "identity", label: "Identity: to help show what the material is" },
+  { value: "substitution", label: "Substitution: to catch a wrong or added material" },
+  { value: "activity", label: "Activity: thought to matter for the effect" },
+];
+export const STATUSES: ReadonlyArray<{ value: LimitStatus; label: string }> = [
+  { value: "", label: "Not decided" },
+  { value: "measured", label: "A measured value only" },
+  { value: "provisional", label: "A provisional target for development" },
+  { value: "candidate", label: "Evidence that could support a specification later" },
+  { value: "none", label: "No defensible limit yet" },
+];
+
+/** A range proposed from the student's own results, with the reasons it is or is not defensible. */
+export function specPanel(app: App): HTMLElement | null {
+  const m = app.refMethod();
+  const id = app.analysis.solute;
+  const cal = calibrationFor(app, id);
+  if (!m || !cal) return null;
+  const draft = app.analysis.specs[id] ?? { tolerancePct: 15, purpose: "" as MarkerPurpose, status: "" as LimitStatus, basis: "" };
+  const r = provisionalRange(app.lab, m, id, cal, app.analysis.response, draft.tolerancePct);
+  const set = (patch: Parameters<typeof app.lab.specify>[1], redraw = true): void => {
+    app.lab.specify(id, patch);
+    app.persist();
+    if (redraw) app.refresh();
+  };
+  const basis = h("textarea", { rows: 2, value: draft.basis, id: "spec-basis", placeholder: "For example: one lot, three preparations, not corrected for recovery. A range from one lot says nothing about how lots vary." });
+  basis.addEventListener("change", () => set({ basis: basis.value }, false));
+  return h(
+    "section",
+    { class: "panel", id: "spec" },
+    h("h2", {}, `Provisional specification: ${app.catalog.solutes.get(id)?.name ?? id}`),
+    h("p", { class: "muted" }, "Propose a range for this compound from your own results, and say what it rests on. A ", term("spec", "provisional specification"), " is where a conversation with a laboratory or a supplier starts."),
+    h(
+      "div",
+      { class: "cols" },
+      field("Tolerance around your mean", select(String(draft.tolerancePct), ["10", "15", "20"].map((x) => ({ value: x, label: `plus or minus ${x}%` })), (v) => set({ tolerancePct: Number(v) }))),
+      field("What this compound is measured for", select(draft.purpose, PURPOSES, (v) => set({ purpose: v }))),
+      field("How far this number has got", select(draft.status, STATUSES, (v) => set({ status: v }))),
+    ),
+    h("div", { class: "chips", style: "margin-top:6px" }, term("markerIdentity"), term("markerSubstitution"), term("markerActivity")),
+    r.reasons.length
+      ? h("div", { class: "note warn", id: "spec-result", style: "margin-top:10px" }, h("p", {}, h("strong", {}, "Not defensible yet. "), "A range worked out now would look more certain than it is."), h("ul", {}, r.reasons.map((x) => h("li", {}, x))))
+      : h("p", { class: "note", id: "spec-result", style: "margin-top:10px" }, `Mean of ${r.preparations} preparations ${sig(r.mean, 4)} mg/g (RSD ${fixed(r.rsd, 1)}%). Provisional range at plus or minus ${draft.tolerancePct}%: ${sig(r.lo, 4)} to ${sig(r.hi, 4)} mg/g. The peak is resolved and well above the noise in every run used, and every result lies inside the calibrated range.`),
+    h("div", { style: "margin-top:8px" }, field("What this range rests on, and what it leaves out", basis)),
   );
 }

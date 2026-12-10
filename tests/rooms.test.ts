@@ -32,8 +32,8 @@ describe("readiness of the analysis views", () => {
     expect(waitingFor("compare", { ...none, runs: 2 })).toBe("");
     expect(waitingFor("quant", none)).toContain("inject a standard");
     expect(waitingFor("quant", { ...none, runs: 3 })).toContain("name the peaks");
-    expect(waitingFor("quant", { ...none, runs: 3, namedStandards: 1, standardLevels: 1 })).toContain("two or more concentrations");
-    expect(waitingFor("quant", { ...none, runs: 3, namedStandards: 2, standardLevels: 2 })).toBe("");
+    expect(waitingFor("quant", { ...none, runs: 3, namedStandards: 2, standardLevels: 2 })).toContain("three or more concentrations");
+    expect(waitingFor("quant", { ...none, runs: 3, namedStandards: 3, standardLevels: 3 })).toBe("");
     expect(waitingFor("validation", { ...none, runs: 3, namedStandards: 2, standardLevels: 2, standardReplicates: 1 })).toContain("same standard at least twice");
     expect(waitingFor("validation", { ...none, runs: 3, namedStandards: 2, standardReplicates: 2 })).toBe("");
     expect(waitingFor("model", { ...none, runs: 3, namedMethods: 1 })).toContain("two different gradients");

@@ -7,7 +7,7 @@ import { peakPurity, PURITY_LIMIT, SPECTRUM_GRID } from "../../lab/analysis.ts";
 import { describeSpec } from "../../lab/samples.ts";
 import type { Executed } from "../../lab/session.ts";
 import type { StressAgent } from "../../lab/types.ts";
-import { entryBlock, predictionBlock } from "./reasoning.ts";
+import { entryBlock, investigationBlock, predictionBlock } from "./reasoning.ts";
 import type { App } from "../app.ts";
 import { Chart, type Series } from "../chart.ts";
 import { field, fixed, h, numberInput, select, sig } from "../dom.ts";
@@ -108,7 +108,16 @@ function rail(app: App): HTMLElement {
   if (d.kind === "standard") {
     const all = numberInput(NaN, { min: 0, step: 1, onChange: (v) => { for (const id of standards) if ((d.levels[id] ?? 0) > 0 || c.analytes.includes(id)) d.levels[id] = Math.max(0, v); app.refresh(); } });
     all.placeholder = "value";
-    samplePrimary.push(field("Set every listed analyte to, µg/mL", all, "Zero leaves a compound out."));
+    // One compound alone is how a peak gets its name, so it is a choice here and not a table to fill in.
+    const present = standards.filter((id) => (d.levels[id] ?? 0) > 0);
+    const isMix = present.length === c.analytes.length && c.analytes.every((id) => present.includes(id));
+    const level = Math.max(0, ...present.map((id) => d.levels[id] ?? 0)) || 50;
+    const which = select(isMix ? "mix" : present.length === 1 ? present[0]! : "custom", [{ value: "mix", label: "All the analytes together" }, ...standards.map((id) => ({ value: id, label: `Only ${app.catalog.solutes.get(id)?.name ?? id}` })), ...(isMix || present.length === 1 ? [] : [{ value: "custom", label: "A mixture set by hand" }])], (v) => {
+      if (v === "custom") return;
+      for (const id of standards) d.levels[id] = v === "mix" ? (c.analytes.includes(id) ? level : 0) : id === v ? level : 0;
+      app.refresh();
+    });
+    samplePrimary.push(field("Standard contains", which, "A single compound shows which peak is that compound."), field("Set every listed analyte to, µg/mL", all, "Zero leaves a compound out."));
     sampleMore.push(concTable(d.levels, standards, "Standard solution"), h("div", { class: "cols" }, prep, diluent));
   } else if (d.kind === "unknown") {
     sampleMore.push(
@@ -274,7 +283,7 @@ function rail(app: App): HTMLElement {
         field("Replicate injections", numberInput(d.replicates, { min: 1, max: 10, step: 1, onChange: (v) => { d.replicates = Math.min(10, Math.max(1, Math.round(v))); app.refresh(); } })),
       ),
     ),
-    group(app, "prediction", "Before you inject", app.prediction.text.trim() !== "" ? "prediction written" : app.lab.session.requirePrediction ? "a prediction is needed" : "write what you expect", predictionBlock(app)),
+    group(app, "prediction", "Before you inject", app.prediction.text.trim() !== "" ? "prediction written" : app.lab.session.requirePrediction ? "a prediction is needed" : "write what you expect", [investigationBlock(app), predictionBlock(app)]),
     h(
       "p",
       { class: faults.length ? "note bad" : "note", id: "method-status" },
@@ -383,7 +392,7 @@ function resultPanel(app: App): HTMLElement {
   return h(
     "section",
     { class: "panel" },
-    h("h2", { id: "chromatogram" }, `Chromatogram, run ${ex.record.id}`),
+    h("div", { class: "row", style: "justify-content:space-between;align-items:baseline" }, h("h2", { id: "chromatogram" }, `Chromatogram, run ${ex.record.id}`), h("small", { class: "muted" }, term("simulated", "Simulated"))),
     h("p", { class: "muted" }, `${describeSpec(ex.record.spec, app.catalog.solutes)}. ${methodSummary(app, ex.record.method)}.`),
     result.warnings.length ? h("p", { class: "note warn" }, result.warnings.join(" ")) : null,
     chart.el,
@@ -403,6 +412,9 @@ function resultPanel(app: App): HTMLElement {
     h("p", { class: "muted" }, "Rs is resolution from the previous peak. Heights and widths are measured on the recorded signal. In a gradient run the plate number is an apparent value and does not describe the column. Name a peak once and the name is carried to the nearest peak at that retention time in every run of the same method."),
     ex.record.spec.kind === "standard" && integration.peaks.length > 0 && ex.names.size === 0
       ? h("p", { class: "note", id: "name-hint" }, "These peaks have no names yet. Nothing on the screen tells you which compound is which: inject one ", term("standard", "reference standard"), " at a time to find out, then choose its name in the Name column. Analysis works from named peaks.")
+      : null,
+    ex.record.spec.kind === "unknown" && ex.names.size > 0
+      ? h("p", { class: "note", id: "identity-caution" }, "In a plant extract, a peak at the same time as a standard supports a name. It does not confirm it. Compare the spectrum with the standard's, and where it matters check on a second column or with the mass detector.")
       : null,
     spectrumPanel(app, ex),
     entryBlock(app, ex),

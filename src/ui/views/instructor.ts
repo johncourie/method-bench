@@ -3,7 +3,7 @@ import { contentAsReceived, truthFor } from "../../lab/samples.ts";
 import { Lab, loadSession, saveSession } from "../../lab/session.ts";
 import type { App, Marked } from "../app.ts";
 import { download, field, fixed, h, select, sig } from "../dom.ts";
-import { reasoningSummary, reasoningTable, revisionTable, stamp } from "./reasoning.ts";
+import { investigationTable, reasoningSummary, reasoningTable, revisionTable, stamp } from "./reasoning.ts";
 import { fingerprintOf } from "./report.ts";
 
 /** What is looked for in the reasoning record, at three levels. The same text is in docs/INSTRUCTOR.md. */
@@ -12,7 +12,9 @@ export const RUBRIC: ReadonlyArray<{ item: string; notYet: string; developing: s
   { item: "Observation", notYet: "Repeats the prediction or jumps to a conclusion.", developing: "Describes the chromatogram loosely.", sound: "Reports what the trace shows in numbers (retention, resolution, shape, area) before saying what it means." },
   { item: "Interpretation, and the account of a miss", notYet: "A miss is passed over, or put down to the instrument with no evidence.", developing: "A cause is named but nothing is done to test it.", sound: "A cause is named, and the next injection is chosen so that it can show the cause to be wrong." },
   { item: "Revision", notYet: "Settings change with no reason recorded.", developing: "A reason is given, but several settings change at once.", sound: "Each change follows from the entry before it, and changes are kept apart so the effect of each can be read." },
+  { item: "Investigation", notYet: "Runs follow one another with no stated question.", developing: "A question is named, but runs meant to answer it differ in more than one thing.", sound: "A question is named, one thing is varied against a reference run, and the rest is shown to be held constant." },
   { item: "Limits of the evidence", notYet: "Nothing recorded.", developing: "A general caution that would fit any run.", sound: "Names a specific claim this run cannot carry, and what would be needed to carry it." },
+  { item: "Decision", notYet: "A verdict with nothing behind it, or none.", developing: "A verdict with evidence, but what was measured and what was inferred run together.", sound: "Evidence, inference and unknowns are kept apart, and the next test named is one whose result could reverse the decision." },
 ];
 
 function readForMarking(app: App, file: string, text: string): Marked {
@@ -82,8 +84,14 @@ function markingPanel(app: App): HTMLElement {
           h("tbody", {}, r.results.map((x) => h("tr", {}, h("th", { scope: "row" }, app.soluteName(x.soluteId)), h("td", {}, x.reported === null ? "not determined" : sig(x.reported, 4)), h("td", {}, String(x.preparations)), h("td", {}, sig(x.truth, 4)), h("td", {}, x.reported === null || !(x.truth > 0) ? "" : fixed((100 * x.reported) / x.truth, 1))))),
         ),
       ),
+      investigationTable(m.lab),
       reasoningTable(app, m.lab) ?? h("p", { class: "muted" }, "No predictions or notebook entries were written."),
       revisionTable(m.lab),
+      (() => {
+        const k = m.lab.session.conclusion;
+        if (k.decision === "" && k.evidence === "" && k.inference === "" && k.unknown === "" && k.nextTest === "") return h("p", { class: "muted" }, "No decision was written.");
+        return h("div", { class: "entry", style: "margin-top:8px" }, [["Decision", k.decision === "accept" ? "accept" : k.decision === "reject" ? "reject" : k.decision === "more" ? "not yet, more evidence needed" : "not stated"], ["Evidence", k.evidence], ["Inference", k.inference], ["Unknown", k.unknown], ["Next test", k.nextTest]].map(([a, b]) => h("p", {}, h("strong", {}, `${a}. `), b || "Not written.")));
+      })(),
     );
   });
   const items = good.map((m) => ({ file: m.file, fingerprint: m.fingerprint, lab: m.lab }));

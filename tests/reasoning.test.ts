@@ -127,7 +127,11 @@ describe("the notebook file", () => {
   it("version 2 saves and reloads every reasoning field and time exactly", () => {
     const lab = new Lab(catalog, newSession(cannabis, "F-1", "uhplc"));
     const run = lab.inject(method, std(40), 0.8, { at: "2026-12-10T10:00:00.000Z", prediction: "CBD before THC", check: { kind: "order", first: "cbd", second: "d9thc" } });
-    lab.reason(run.id, { observation: "o", interpretation: "i", decision: "retain", reason: "r", unsupported: "u", miss: "m" }, "2026-12-10T10:06:00.000Z");
+    lab.reason(run.id, { observation: "o", interpretation: "i", decision: "retain", reason: "r", establishes: "e", unsupported: "u", miss: "m" }, "2026-12-10T10:06:00.000Z");
+    const inv = lab.investigate("Does heat help?", "temperature");
+    lab.inject(method, std(40), 0.8, { investigation: inv.id });
+    lab.specify("cbd", { tolerancePct: 10, purpose: "content", status: "provisional", basis: "one lot" });
+    lab.conclude({ decision: "more", evidence: "ev", inference: "in", unknown: "un", nextTest: "nt" }, "2026-12-10T10:09:00.000Z");
     const text = saveSession(lab.session);
     const back = loadSession(text, catalog);
     expect(back).toEqual(lab.session);
@@ -202,7 +206,7 @@ describe("marking", () => {
     expect(csvField(null)).toBe("");
     const table = classCsv([{ file: "ada.json", fingerprint: "X", lab }]).split("\r\n");
     expect(table.length).toBe(3);
-    expect(table[0]!.split(",").length).toBe(27 + 2 * cannabis.analytes.length);
+    expect(table[0]!.split(",").length).toBe(34 + 2 * cannabis.analytes.length);
     expect(table[1]).toContain('"Ada, ""Countess"""');
     const trail = trailCsv([{ file: "ada.json", lab }]).split("\r\n");
     expect(trail.length).toBe(9);
@@ -211,5 +215,78 @@ describe("marking", () => {
 
   it("every hidden situation has a worked key", () => {
     for (const c of catalog.cases.values()) for (const v of c.variants) expect(v.key.length, `${c.id} ${v.id}`).toBeGreaterThanOrEqual(3);
+  });
+});
+
+describe("investigations: one thing changed, the rest held", () => {
+  it("names what differs from the reference run, and flags anything changed besides the variable under study", async () => {
+    const { controlOf, variablesChanged } = await import("../src/lab/reasoning.ts");
+    const lab = new Lab(catalog, newSession(cannabis, "I-1", "uhplc"));
+    const inv = lab.investigate("Does a warmer column part the last pair?", "temperature");
+    const ref = lab.inject(method, std(40), 0.8, { investigation: inv.id });
+    const repeat = lab.inject(method, std(40), 0.8, { investigation: inv.id });
+    const clean = lab.inject({ ...method, tempC: method.tempC + 10 }, std(40), 0.8, { investigation: inv.id });
+    const loose = lab.inject({ ...method, tempC: method.tempC + 20, flowMlMin: 0.25 }, std(40), 0.8, { investigation: inv.id });
+    const off = lab.inject({ ...method, columnId: "cb-c18" }, std(40), 0.8, { investigation: inv.id });
+    const outside = lab.inject(method, std(40), 0.8);
+    expect(controlOf(lab.session, ref)).toEqual({ against: null, changed: [], alsoChanged: [], variableChanged: false });
+    expect(controlOf(lab.session, repeat)!.changed).toEqual([]);
+    expect(controlOf(lab.session, clean)).toMatchObject({ changed: ["temperature"], alsoChanged: [], variableChanged: true });
+    expect(controlOf(lab.session, loose)).toMatchObject({ changed: ["temperature", "flow"], alsoChanged: ["flow"], variableChanged: true });
+    expect(controlOf(lab.session, off)).toMatchObject({ alsoChanged: ["column"], variableChanged: false });
+    expect(controlOf(lab.session, outside)).toBeNull();
+    // A different vial is a change too.
+    const other = lab.inject(method, std(80), 0.8, { investigation: inv.id });
+    expect(variablesChanged(ref, other)).toEqual(["sample"]);
+    expect(() => lab.investigate("   ", "flow")).toThrow(/question/);
+    // A run cannot be filed under an investigation that does not exist.
+    expect(lab.inject(method, std(40), 0.8, { investigation: 99 }).investigation).toBeNull();
+  });
+
+  it("a notebook saved before the newer fields existed still loads, with those fields empty", () => {
+    const lab = new Lab(catalog, newSession(cannabis, "I-2", "uhplc"));
+    lab.inject(method, std(40), 0.8, { prediction: "p" });
+    const old = JSON.parse(saveSession(lab.session));
+    delete old.investigations;
+    delete old.conclusion;
+    delete old.analysis.specs;
+    delete old.runs[0].investigation;
+    delete old.runs[0].reasoning.establishes;
+    const back = loadSession(JSON.stringify(old), catalog);
+    expect(back.investigations).toEqual([]);
+    expect(back.conclusion.decision).toBe("");
+    expect(back.analysis.specs).toEqual({});
+    expect(back.runs[0]!.investigation).toBeNull();
+    expect(back.runs[0]!.reasoning.establishes).toBe("");
+    expect(back.runs[0]!.reasoning.prediction).toBe("p");
+  });
+});
+
+describe("provisional specification", () => {
+  it("refuses a range until the results can carry one, and says why; then gives mean plus or minus the tolerance", async () => {
+    const { calibrate } = await import("../src/lab/analysis.ts");
+    const { provisionalRange } = await import("../src/lab/spec.ts");
+    const lab = new Lab(catalog, newSession(cannabis, "S-1", "uhplc"));
+    const a = lab.session.analysis;
+    const cal = () => calibrate(lab, method, "cbda", a.weighting, a.response);
+    for (const x of [10, 40]) nameAll(lab, lab.execute(lab.inject(method, std(x), 0.8)));
+    lab.inject(method, { kind: "unknown", prep: 1, mg: 100, ml: 50, dilution: 10 }, 0.8);
+    let r = provisionalRange(lab, method, "cbda", cal(), a.response, 15);
+    expect(r.reasons.join(" ")).toMatch(/2 concentration/);
+    expect(r.reasons.join(" ")).toMatch(/sample preparation/);
+    nameAll(lab, lab.execute(lab.inject(method, std(100), 0.8)));
+    r = provisionalRange(lab, method, "cbda", cal(), a.response, 15);
+    expect(r.reasons.join(" ")).not.toMatch(/concentration\(s\)/);
+    expect(r.reasons.join(" ")).toMatch(/1 sample preparation/);
+    for (const prep of [2, 3]) lab.inject(method, { kind: "unknown", prep, mg: 100, ml: 50, dilution: 10 }, 0.8);
+    r = provisionalRange(lab, method, "cbda", cal(), a.response, 15);
+    expect(r.reasons, r.reasons.join(" | ")).toEqual([]);
+    expect(r.preparations).toBe(3);
+    expect(r.lo).toBeCloseTo(r.mean * 0.85, 9);
+    expect(r.hi).toBeCloseTo(r.mean * 1.15, 9);
+    // An undiluted sample is far above the top standard: outside the calibrated range.
+    lab.inject(method, { kind: "unknown", prep: 4, mg: 100, ml: 50, dilution: 1 }, 0.8);
+    r = provisionalRange(lab, method, "cbda", cal(), a.response, 15);
+    expect(r.reasons.join(" ")).toMatch(/outside the calibrated range/);
   });
 });

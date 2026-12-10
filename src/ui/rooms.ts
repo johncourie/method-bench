@@ -103,7 +103,7 @@ export function waitingFor(tab: TabId, p: Progress): string {
   if (tab === "quant" || tab === "validation") {
     if (p.namedStandards === 0) return p.runs === 0 ? "inject a standard on the Bench first" : "name the peaks of a standard on the Bench first";
     // A calibration line needs more than one point; suitability needs the same standard injected again.
-    if (tab === "quant") return p.standardLevels >= 2 ? "" : "inject standards at two or more concentrations on the Bench first";
+    if (tab === "quant") return p.standardLevels >= 3 ? "" : "inject standards at three or more concentrations on the Bench first";
     return p.standardReplicates >= 2 ? "" : "inject the same standard at least twice on the Bench first";
   }
   if (tab === "report") return p.runs >= 1 ? "" : "make an injection on the Bench first";

@@ -40,6 +40,12 @@ export const GLOSSARY = {
   reversed: ["Reversed-phase", "The most common kind of liquid chromatography. The column packing is oily and the solvent is water mixed with an organic solvent, so oilier compounds hold on longer and come out later."],
   decarboxylate: ["Decarboxylate", "To lose carbon dioxide, usually on heating. An acidic cannabinoid turns into its neutral form this way."],
   identified: ["Compounds named", "Each compound of the case counts once, as soon as one peak in any run carries its name. A peak named Unknown does not count. A name is your claim, so it is only as good as the standard you checked it against."],
+  simulated: ["Simulated", "Worked out by a model built on published measurements, with detector noise added. It behaves like an instrument, but it is not a measurement of a real sample, and its numbers must not be used for a real product."],
+  investigation: ["Investigation", "A question you set out to answer with a few runs that differ in one thing only. If two things change between runs, a difference cannot be put down to either."],
+  spec: ["Provisional specification", "A range you propose for how much of a compound a lot should contain, drawn from your own results. It is a starting point for discussion, and becomes a specification only with more lots and a validated method."],
+  markerIdentity: ["Identity marker", "A compound measured to help show the material is what it is said to be. The question to ask: is it found only in this plant, or in others too?"],
+  markerSubstitution: ["Substitution marker", "A compound measured to catch a wrong or added material. The question to ask: what else could put this compound here?"],
+  markerActivity: ["Activity marker", "A compound measured because it is thought to matter for the effect. The question to ask: what evidence in people links it to that effect, and what is still unknown?"],
   debrief: ["Debrief", "The page that shows what was really in your sample and what the hidden model was. Opening it is recorded in your notebook."],
 } as const satisfies Record<string, readonly [string, string]>;
 

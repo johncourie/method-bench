@@ -42,6 +42,12 @@ Each injection carries the time it was made and a notebook entry:
 - **Before:** a prediction in words, and optionally something to check: the retention time of a compound, the resolution of a pair, or which of two elutes first. It is fixed when the injection is made.
 - **After:** how the run compared with the check, an observation, an interpretation, a decision to change or keep the method with the reason, what the run does not support, and, where the prediction missed, the student's account of why.
 
+A student can also name an **investigation**: a question, and the one thing they will change to answer it (temperature, gradient, flow, solvent A, column, detection, or what is injected). The first run filed under it is the reference. Before each later injection, and in each entry afterwards, the notebook says what differs from the reference and whether everything else was held constant. It warns, without blocking, when more than one thing has changed.
+
+On Quantitation a student can propose a **provisional specification** for an analyte: a tolerance around their own mean, what the compound is measured for (content, identity, substitution, activity), how far the number has got (a measured value only, a provisional target, evidence that could support a specification later, no defensible limit yet), and what it rests on. The page refuses to show a range, and says why, until there are three standard concentrations, three sample preparations, results inside the calibrated range, and a peak that is resolved (1.5) and well above the noise (S/N 10) in every run used.
+
+The Report ends with a **decision**: accept, reject or not yet, with evidence, inference and unknowns written separately, and the single most informative next test.
+
 The comparison uses the peaks the integrator found and the names the student gave them. Until the student has named the peaks involved, nothing is compared. A retention time within 2% and a resolution within 0.2 count as agreeing.
 
 The report prints the record, and a table of every change of method beside the reason recorded on the run before it.
@@ -69,7 +75,9 @@ The size of a miss is not marked. A prediction that was wrong, explained and act
 | Observation | Repeats the prediction or jumps to a conclusion. | Describes the chromatogram loosely. | Reports what the trace shows in numbers (retention, resolution, shape, area) before saying what it means. |
 | Interpretation, and the account of a miss | A miss is passed over, or put down to the instrument with no evidence. | A cause is named but nothing is done to test it. | A cause is named, and the next injection is chosen so that it can show the cause to be wrong. |
 | Revision | Settings change with no reason recorded. | A reason is given, but several settings change at once. | Each change follows from the entry before it, and changes are kept apart so the effect of each can be read. |
+| Investigation | Runs follow one another with no stated question. | A question is named, but runs meant to answer it differ in more than one thing. | A question is named, one thing is varied against a reference run, and the rest is shown to be held constant. |
 | Limits of the evidence | Nothing recorded. | A general caution that would fit any run. | Names a specific claim this run cannot carry, and what would be needed to carry it. |
+| Decision | A verdict with nothing behind it, or none. | A verdict with evidence, but what was measured and what was inferred run together. | Evidence, inference and unknowns are kept apart, and the next test named is one whose result could reverse the decision. |
 
 Times come from the student's own computer clock, and a student can edit a notebook file by hand. Treat the times as a guide to the order and pace of the work.
 
