@@ -2,6 +2,19 @@
 
 Static browser application. Strict TypeScript, Vite, Vitest, Playwright, no framework. One runtime dependency, three.js, loaded on demand for the instrument drawing and the run comparison (`src/ui/three/`).
 
+## What it is for
+
+Two goals, set by the owner on 2026-12-10 after the first outside review:
+
+1. Teachers who find Method Bench on GitHub, with no contact with the authors, can adopt it. That means it works from the Pages link, explains itself, ships activities ready to assign, and gives an instructor a way to mark a class.
+2. It covers everything the graduate course HRB 653 (Extraction, Analytical Methods, and Form) needs, inside Method Bench proper. There is no course fork.
+
+The people using it are mostly users of analytical data, not future chromatographers: they choose methods that are fit for purpose, write specification ranges, talk to laboratories and read their reports. Extraction is a design choice for them, not a fixed step.
+
+What the review asked for, in one line: students predict, are wrong for a real reason, explain the miss and revise, and the record of that reasoning is what gets marked.
+
+The order of work is in `context/roadmap.md` (private). A paper on the tool is planned; see "Private context and the paper" below.
+
 ## Rules that do not bend
 
 - `src/engine/` is pure and deterministic. No DOM, no dates, no unseeded randomness. Every constant lives in `tunables.ts` or in the data set, with a source.
@@ -16,6 +29,11 @@ Static browser application. Strict TypeScript, Vite, Vitest, Playwright, no fram
 - The instrument drawing is a generic instrument of its class. No maker's shapes, colours, panel layouts, names or badges.
 - Accessibility is tested, not asserted: `npm run e2e` scans every tab at two widths in both themes. Every chart has a table with the same content. Nothing is conveyed by colour alone.
 - Student-facing text: no em or en dashes, no curly quotes, no emoji, no exclamation marks, no "not X but Y".
+- Realism is sourced first. An effect that makes the bench less ideal (curvature, temperature selectivity, column lot and ageing, tailing, extraction yield) uses measured data where it exists. Where it does not, a modest assumed value may be used if its basis is `assumed` and the debrief shows that. Such effects live in an overlay that is a pure function of the assignment code, the run index and the method. Base parameters are not changed.
+- A saved notebook reproduces. A change to the notebook format bumps its version, and older files still load and recompute to the same results. The record says which model it was made under.
+- Reasoning fields (prediction, observation, interpretation, decision, what is unsupported) and timestamps belong to the notebook in `src/lab/`, never to the engine. Scoring a prediction uses the student's own integrated and named peaks, never engine truth.
+- Courses are data. An activity sets the case, the levers, the prompts and the rubric. Nothing specific to one course goes into `src/engine/` or `src/lab/`. Activities are written fresh for this project; closed course material is never copied in.
+- No dependency under a non-commercial, no-derivatives or unclear licence. MIT, BSD, Apache, CC0 and CC BY are fine.
 
 ## Commands
 
@@ -24,3 +42,12 @@ Static browser application. Strict TypeScript, Vite, Vitest, Playwright, no fram
 ## Where things are
 
 See the table in `README.md`. Decisions and their reasons: `docs/DECISIONS.md`, append-only.
+
+## Private context and the paper
+
+`context/` is git-ignored and stays that way. It holds the reviewer's reports and posters, the roadmap, the mapping from activities to HRB 653 weeks, and the paper log.
+
+- Nothing in `context/` is committed, and the reports are not quoted in the public repository. The reviewer, Dr. Bhodi (Michael) Tims, PhD, may be named, and the two NIST green tea posters (Tims, Sander and Sharpless) may be digitised into the data set with a provenance record like any other source.
+- `context/paper-log.md` is append-only with dated entries. At the end of any session that changes the tool, add what changed, why, which piece of feedback or evidence drove it, and any figure worth citing later (test tolerances, fit errors, sizes, counts). Record teaching decisions and their reasons as they are made; they are the hardest thing to reconstruct afterwards.
+- Do not cite a teaching or chromatography source in the log as checked unless it was read. Mark leads as leads.
+- No student notebook is analysed for research before ethics approval is recorded in the log.
