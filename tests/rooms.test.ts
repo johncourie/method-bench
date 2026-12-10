@@ -26,13 +26,16 @@ describe("the cartoon on the front door", () => {
 });
 
 describe("readiness of the analysis views", () => {
-  const none: Progress = { runs: 0, namedRuns: 0, namedStandards: 0, namedMethods: 0, latestNamed: 0, latestPeaks: 0, analytesNamed: 0, entries: 0 };
+  const none: Progress = { runs: 0, namedRuns: 0, namedStandards: 0, standardLevels: 0, standardReplicates: 0, namedMethods: 0, latestNamed: 0, latestPeaks: 0, analytesNamed: 0, entries: 0 };
   it("each view asks for the step it actually needs", () => {
     expect(waitingFor("compare", none)).toContain("two injections");
     expect(waitingFor("compare", { ...none, runs: 2 })).toBe("");
     expect(waitingFor("quant", none)).toContain("inject a standard");
     expect(waitingFor("quant", { ...none, runs: 3 })).toContain("name the peaks");
-    expect(waitingFor("quant", { ...none, runs: 3, namedStandards: 1 })).toBe("");
+    expect(waitingFor("quant", { ...none, runs: 3, namedStandards: 1, standardLevels: 1 })).toContain("two or more concentrations");
+    expect(waitingFor("quant", { ...none, runs: 3, namedStandards: 2, standardLevels: 2 })).toBe("");
+    expect(waitingFor("validation", { ...none, runs: 3, namedStandards: 2, standardLevels: 2, standardReplicates: 1 })).toContain("same standard at least twice");
+    expect(waitingFor("validation", { ...none, runs: 3, namedStandards: 2, standardReplicates: 2 })).toBe("");
     expect(waitingFor("model", { ...none, runs: 3, namedMethods: 1 })).toContain("two different gradients");
     expect(waitingFor("model", { ...none, runs: 3, namedMethods: 2 })).toBe("");
     expect(waitingFor("setup", none)).toBe("");

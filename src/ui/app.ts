@@ -145,6 +145,7 @@ export class App {
     };
     document.addEventListener("pointerup", release, true);
     document.addEventListener("pointercancel", release, true);
+    window.addEventListener("resize", () => this.refresh());
     window.addEventListener("hashchange", () => {
       // An address with no view named is the front door.
       const t = (location.hash.slice(1) || "setup") as TabId;
@@ -431,6 +432,9 @@ export class App {
     const live = document.getElementById("live");
     const text = this.message?.text ?? "";
     if (live && live.textContent !== text) live.textContent = text;
+    // The Bench rail hangs under the top bar, whatever height that bar has at this width.
+    const bar = document.querySelector<HTMLElement>(".top");
+    if (bar) document.documentElement.style.setProperty("--top-h", `${getComputedStyle(bar).position === "sticky" ? bar.offsetHeight : 0}px`);
     const rail = main.querySelector(".rail-scroll");
     if (rail) rail.scrollTop = railScroll;
     if (active) document.getElementById(active)?.focus({ preventScroll: true });

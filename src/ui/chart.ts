@@ -329,18 +329,40 @@ export class Chart {
     ctx.fillStyle = ink;
     ctx.textAlign = "center";
     ctx.textBaseline = "bottom";
-    let lastRight = -Infinity;
-    let lastTop = Infinity;
+    // Each label takes the first free place: over its peak, then higher, then to the right.
+    // A label that had to move keeps a thin line back to its peak.
+    const placed: Array<{ l: number; r: number; t: number; b: number }> = [];
+    const free = (l: number, r: number, t: number): boolean => l >= plot.l - 2 && r <= plot.l + plot.w + 2 && t - 11 >= plot.t - 2 && !placed.some((q) => l < q.r + 3 && r > q.l - 3 && t - 11 < q.b && t > q.t);
     for (const m of [...(spec.markers ?? [])].sort((a, b) => a.x - b.x)) {
       if (m.x < x0 || m.x > x1) continue;
       const w = ctx.measureText(m.text).width;
       const cx = px(m.x);
-      let top = Math.max(plot.t + 12, py(m.y) - 4);
-      if (cx - w / 2 < lastRight + 3 && Math.abs(top - lastTop) < 13) top = Math.max(plot.t + 12, lastTop - 13);
-      ctx.fillText(m.text, cx, top);
-      lastRight = cx + w / 2;
-      lastTop = top;
+      const apex = Math.max(plot.t + 12, py(m.y) - 4);
+      let at: { x: number; y: number } | null = null;
+      for (const dx of [0, w / 2 + 8, w + 14, -(w / 2 + 8), 1.5 * w + 20]) {
+        for (let k = 0; k < 5 && !at; k++) {
+          const y = apex - 13 * k;
+          if (free(cx + dx - w / 2, cx + dx + w / 2, y)) at = { x: cx + dx, y };
+        }
+        if (at) break;
+      }
+      at ??= { x: cx, y: apex };
+      if (at.x !== cx || at.y !== apex) {
+        ctx.save();
+        ctx.strokeStyle = col("--ink-muted");
+        ctx.globalAlpha = 0.6;
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(cx, apex + 2);
+        ctx.lineTo(at.x, at.y + 2);
+        ctx.stroke();
+        ctx.restore();
+      }
+      ctx.fillText(m.text, at.x, at.y);
+      placed.push({ l: at.x - w / 2, r: at.x + w / 2, t: at.y - 11, b: at.y });
     }
+    // Where the labels of the chart drawn last ended up. For tests.
+    if (placed.length) (window as unknown as { methodBenchLabels?: unknown }).methodBenchLabels = placed;
 
     if (this.drag) {
       ctx.fillStyle = col("--band");

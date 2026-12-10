@@ -5,7 +5,7 @@
 import { describeSpec } from "../../lab/samples.ts";
 import type { App } from "../app.ts";
 import { download, field, fixed, h, select } from "../dom.ts";
-import { chips, term } from "../glossary.ts";
+import { annotate, chips, term } from "../glossary.ts";
 import { progress } from "../rooms.ts";
 import { loadSample, SAMPLES } from "../samples.ts";
 import { stamp } from "./reasoning.ts";
@@ -16,7 +16,7 @@ let pending: { caseId: string; seed: string; instrumentId: string; student: stri
 // a stronger solvent brings everything out sooner and closer together.
 const CARTOON = { t0: 1, plates: 2500, tMax: 16, compounds: [{ kw: 9, s: 4.2 }, { kw: 16, s: 5.0 }, { kw: 34, s: 6.2 }] } as const;
 let strength = 35;
-let part: "sample" | "column" | "detector" | "peaks" = "sample";
+let part: "sample" | "column" | "detector" | "peaks" = "peaks";
 
 export function cartoonPeaks(pctB: number): Array<{ tR: number; sigma: number }> {
   const phi = pctB / 100;
@@ -32,55 +32,88 @@ export function cartoonResolution(pctB: number): number {
   return Math.min(...p.slice(1).map((b, i) => (b.tR - p[i]!.tR) / (2 * (p[i]!.sigma + b.sigma))));
 }
 
+type Part = "sample" | "column" | "detector" | "peaks";
+
 function cartoon(): HTMLElement {
   const W = 560;
-  const H = 190;
-  const pad = { l: 16, r: 16, t: 14, b: 30 };
+  const H = 168;
+  const pad = { l: 16, r: 24, t: 34, b: 22 };
+  const base = H - pad.b;
   const X = (t: number): number => pad.l + ((W - pad.l - pad.r) * t) / CARTOON.tMax;
   const NS = "http://www.w3.org/2000/svg";
   const svg = document.createElementNS(NS, "svg");
   svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
   svg.setAttribute("class", "cartoon");
   svg.setAttribute("role", "img");
-  const el = (name: string, attrs: Record<string, string | number>): SVGElement => {
+  const make = (parent: Element, name: string, attrs: Record<string, string | number>, text?: string): SVGElement => {
     const e = document.createElementNS(NS, name);
     for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, String(v));
-    svg.appendChild(e);
+    if (text !== undefined) e.textContent = text;
+    parent.appendChild(e);
     return e;
   };
-  el("line", { x1: pad.l, x2: W - pad.r, y1: H - pad.b, y2: H - pad.b, stroke: "var(--edge)", "stroke-width": 1 });
+  const el = (name: string, attrs: Record<string, string | number>, text?: string): SVGElement => make(svg, name, attrs, text);
+  const area = el("path", { fill: "var(--band)", stroke: "none" });
+  const axis = el("line", { x1: pad.l, x2: W - pad.r, y1: base, y2: base, stroke: "var(--edge)", "stroke-width": 1 });
   for (let t = 0; t <= CARTOON.tMax; t += 2) {
-    el("line", { x1: X(t), x2: X(t), y1: H - pad.b, y2: H - pad.b + 5, stroke: "var(--edge)" });
-    el("text", { x: X(t), y: H - 8, "text-anchor": "middle", "font-size": 12, fill: "var(--ink-muted)" }).textContent = String(t);
+    el("line", { x1: X(t), x2: X(t), y1: base, y2: base + 4, stroke: "var(--edge)" });
+    // The unit rides on the last tick, under the axis, where no peak can run through it.
+    el("text", { x: X(t), y: H - 5, "text-anchor": t === CARTOON.tMax ? "end" : "middle", "font-size": 11, fill: "var(--ink-muted)" }, t === CARTOON.tMax ? `${t} min` : String(t));
   }
-  el("text", { x: W - pad.r, y: H - pad.b - 6, "text-anchor": "end", "font-size": 12, fill: "var(--ink-muted)" }).textContent = "minutes after injection";
   const trace = el("path", { fill: "none", stroke: "var(--series-1)", "stroke-width": 2.2, "stroke-linejoin": "round" });
-  const labels = ["A", "B", "C"].map((name) => {
-    const t = el("text", { "text-anchor": "middle", "font-size": 13, "font-weight": 600, fill: "var(--ink)" });
-    t.textContent = name;
-    return t;
-  });
-  const said = h("p", { id: "cartoon-said", style: "margin:6px 0 0" });
+  const labels = ["A", "B", "C"].map((name) => el("text", { "text-anchor": "middle", "font-size": 13, "font-weight": 600, fill: "var(--ink)" }, name));
+  // What the chosen step of the run looks like on this picture.
+  const note = document.createElementNS(NS, "g");
+  svg.appendChild(note);
+  const said = h("p", { id: "cartoon-said", style: "margin:4px 0 0;font-size:0.92rem" });
   const slider = h("input", { type: "range", min: 15, max: 60, step: 1, value: strength, id: "cartoon-strength" });
   const draw = (): void => {
     const peaks = cartoonPeaks(strength);
-    const top = 1 / (peaks[0]!.sigma * Math.sqrt(2 * Math.PI));
     const y = (t: number): number => peaks.reduce((sum, p) => sum + Math.exp(-0.5 * ((t - p.tR) / p.sigma) ** 2) / (p.sigma * Math.sqrt(2 * Math.PI)), 0);
-    const scale = (H - pad.t - pad.b - 18) / Math.max(top, ...peaks.map((p) => y(p.tR)));
+    const scale = (base - pad.t - 16) / Math.max(...peaks.map((p) => y(p.tR)));
     let d = "";
-    for (let i = 0; i <= 700; i++) {
-      const t = (CARTOON.tMax * i) / 700;
-      d += `${i === 0 ? "M" : "L"}${X(t).toFixed(1)} ${(H - pad.b - scale * y(t)).toFixed(1)}`;
+    for (let i = 0; i <= 800; i++) {
+      const t = (CARTOON.tMax * i) / 800;
+      d += `${i === 0 ? "M" : "L"}${X(t).toFixed(1)} ${(base - scale * y(t)).toFixed(1)}`;
     }
     trace.setAttribute("d", d);
-    peaks.forEach((p, i) => {
-      labels[i]!.setAttribute("x", X(Math.min(p.tR, CARTOON.tMax)).toFixed(1));
-      labels[i]!.setAttribute("y", Math.max(12, H - pad.b - scale * y(p.tR) - 5).toFixed(1));
-    });
+    // Letters sit over their peaks, and step aside sideways when the peaks crowd together.
+    // Peaks that have run together share one row of letters, centred over them.
+    const gap = 13;
+    let i0 = 0;
+    while (i0 < peaks.length) {
+      let i1 = i0;
+      while (i1 + 1 < peaks.length && X(peaks[i1 + 1]!.tR) - X(peaks[i1]!.tR) < gap) i1 += 1;
+      const n = i1 - i0 + 1;
+      const centre = (X(peaks[i0]!.tR) + X(peaks[i1]!.tR)) / 2;
+      const top = Math.min(...peaks.slice(i0, i1 + 1).map((p) => base - scale * y(p.tR) - 5));
+      for (let k = 0; k < n; k++) {
+        labels[i0 + k]!.setAttribute("x", (centre + (k - (n - 1) / 2) * gap).toFixed(1));
+        labels[i0 + k]!.setAttribute("y", top.toFixed(1));
+      }
+      i0 = i1 + 1;
+    }
+    const lit = part as Part;
+    area.setAttribute("d", lit === "peaks" ? `${d}L${X(CARTOON.tMax)} ${base}L${X(0)} ${base}Z` : "");
+    axis.setAttribute("stroke", lit === "peaks" ? "var(--accent)" : "var(--edge)");
+    axis.setAttribute("stroke-width", lit === "peaks" ? "2.5" : "1");
+    trace.setAttribute("stroke-width", lit === "detector" ? "3.4" : "2.2");
+    note.replaceChildren();
+    const words = (x: number, anchor: string, text: string): void => void make(note, "text", { x, y: 14, "text-anchor": anchor, "font-size": 12, "font-weight": 600, fill: "var(--accent)" }, text);
+    if (lit === "sample") {
+      make(note, "line", { x1: X(0), x2: X(0), y1: 20, y2: base, stroke: "var(--accent)", "stroke-width": 2.5 });
+      words(X(0) + 2, "start", "The sample goes in here, at time zero");
+    } else if (lit === "column") {
+      const to = X(Math.min(peaks[2]!.tR, CARTOON.tMax));
+      make(note, "line", { x1: X(0), x2: to, y1: 22, y2: 22, stroke: "var(--accent)", "stroke-width": 2.5 });
+      for (const x of [X(0), to]) make(note, "line", { x1: x, x2: x, y1: 17, y2: 27, stroke: "var(--accent)", "stroke-width": 2.5 });
+      words(X(0) + 2, "start", "Time held back in the column: least for A, most for C");
+    } else if (lit === "detector") words(X(0) + 2, "start", "This line is what the detector draws as each compound passes");
+    else words(X(0) + 2, "start", "Where on the axis: which compound. Shaded area: how much");
     const rs = cartoonResolution(strength);
-    const text = `At ${strength}% strong solvent the three compounds come out at ${peaks.map((p) => fixed(p.tR, 1)).join(", ")} min. The closest two are ${rs >= 1.5 ? "fully apart" : rs >= 1 ? "just touching" : "running together"} (resolution ${fixed(rs, 1)}).`;
+    const text = `At ${strength}% strong solvent, A, B and C come out at ${peaks.map((p) => fixed(p.tR, 1)).join(", ")} min. The closest two are ${rs >= 1.5 ? "fully apart" : rs >= 1 ? "just touching" : "running together"} (resolution ${fixed(rs, 1)}).`;
     said.textContent = text;
-    svg.setAttribute("aria-label", `Cartoon chromatogram. ${text}`);
+    svg.setAttribute("aria-label", `Cartoon chromatogram of three made-up compounds. ${text}`);
     slider.setAttribute("aria-valuetext", `${strength}% strong solvent`);
   };
   slider.addEventListener("input", () => {
@@ -88,27 +121,21 @@ function cartoon(): HTMLElement {
     draw();
   });
   draw();
-  return h(
-    "div",
-    {},
-    svg,
-    field("Wash strength: how much strong solvent is in the mix", slider, "Drag it. Stronger brings everything out sooner, and closer together. Weaker takes longer and pulls the peaks apart."),
-    said,
-    h("small", { class: "muted" }, "A cartoon of three made-up compounds. The bench itself uses a fuller model and published data."),
-  );
+  return h("div", {}, svg, field("Wash strength. Drag it: stronger brings the peaks out sooner and closer together.", slider), said, h("small", { class: "muted" }, "A cartoon of three made-up compounds. The bench uses a fuller model and published data."));
 }
 
-const PARTS = [
-  { id: "sample" as const, label: "1. Sample", text: "A little of the product is dissolved and a few millionths of a litre are injected into a stream of solvent." },
-  { id: "column" as const, label: "2. Column", text: "The stream carries it through a tube packed with fine particles. Each compound holds to the particles to a different degree, so some are slowed more than others. That difference is the separation." },
-  { id: "detector" as const, label: "3. Detector", text: "At the far end a lamp shines through the stream. Each compound absorbs some of the light as it passes." },
-  { id: "peaks" as const, label: "4. Peaks", text: "Drawn against time, each compound is a peak. When it comes out hints at which compound it is. How large it is says how much is there." },
+const PARTS: ReadonlyArray<{ id: Part; label: string; text: string }> = [
+  { id: "sample", label: "1. Sample", text: "A little of the product is dissolved, and a few millionths of a litre are injected into a stream of solvent." },
+  { id: "column", label: "2. Column", text: "The stream carries it through a tube packed with fine particles. Each compound holds to them to a different degree, so some are slowed more than others. That difference is the separation." },
+  { id: "detector", label: "3. Detector", text: "At the far end a lamp shines through the stream. Each compound absorbs some of the light as it passes." },
+  { id: "peaks", label: "4. Peaks", text: "Drawn against time, each compound is a peak. When it comes out hints at which compound it is. How large it is says how much is there." },
 ];
 
 function intro(app: App, caseId: string): HTMLElement {
   const c = app.catalog.cases.get(caseId)!;
   const claim = c.product.claim[0];
-  const what = claim ? `${app.catalog.solutes.get(claim.soluteId)?.name ?? claim.soluteId} at ${claim.mgPerG} mg/g` : "what its label says";
+  // The short name a chemist would say, which is also the one the case uses below.
+  const what = claim ? `${app.soluteName(claim.soluteId)} at ${claim.mgPerG} mg/g` : "what its label says";
   return h(
     "section",
     { class: "panel hero", id: "intro" },
@@ -116,10 +143,9 @@ function intro(app: App, caseId: string): HTMLElement {
       "div",
       {},
       h("h1", {}, `A label claims ${what}. How would you find out whether that is true?`),
-      h("p", { class: "lede" }, `The product is ${c.product.name.toLowerCase()}. You cannot see what is in it by looking. Liquid chromatography takes it apart, one compound at a time, and measures each.`),
+      h("p", { class: "lede" }, `You cannot see what is in ${c.product.name.toLowerCase().replace(/, .*/, "")} by looking. Liquid chromatography takes it apart, one compound at a time, and measures each.`),
       h("div", { class: "story-parts", role: "group", "aria-label": "The four parts of a run" }, PARTS.map((p) => h("button", { type: "button", class: "small", "aria-pressed": String(part === p.id), onClick: () => { part = p.id; app.refresh(); } }, p.label))),
-      h("p", { id: "part-text" }, PARTS.find((p) => p.id === part)!.text),
-      h("p", {}, "On the bench you will set the instrument, inject, and read what comes out. Nothing is labelled for you. Working out which peak is which is part of the job."),
+      h("p", { id: "part-text", style: "margin:0" }, PARTS.find((p) => p.id === part)!.text),
     ),
     cartoon(),
   );
@@ -172,7 +198,7 @@ function resume(app: App): HTMLElement {
       "dl",
       {},
       h("div", {}, h("dt", {}, "Injections"), h("dd", {}, String(p.runs))),
-      h("div", {}, h("dt", {}, "Compounds identified"), h("dd", {}, `${p.analytesNamed} of ${c.analytes.length}`)),
+      h("div", {}, h("dt", {}, term("identified", "Compounds named so far")), h("dd", {}, `${p.analytesNamed} of ${c.analytes.length}`)),
       h("div", {}, h("dt", {}, "Peaks named in the last run"), h("dd", {}, `${p.latestNamed} of ${p.latestPeaks}`)),
       h("div", {}, h("dt", {}, "Notebook entries"), h("dd", {}, String(p.entries))),
     ),
@@ -268,9 +294,8 @@ export function setupView(app: App): HTMLElement {
         "section",
         { class: "panel" },
         h("h2", {}, hasRuns ? "Start a new notebook" : "Start your notebook"),
-        h("p", { class: "lede" }, "Choose a case and enter the assignment code your instructor gave you. The code fixes your unknown sample, so the same code always gives the same sample."),
         cases,
-        h("div", { class: "cols", style: "margin-top:12px" }, field("Assignment code", seed, "Any text. Use DEMO-0001 to explore."), field("Your name (for the report)", student)),
+        h("div", { class: "cols", style: "margin-top:10px;align-items:start" }, field("Assignment code", seed, "From your instructor. It fixes your unknown sample. DEMO-0001 is for exploring."), field("Your name (for the report)", student), h("div", { class: "field" }, h("span", { "aria-hidden": "true", style: "font-size:0.85rem" }, "\u00a0"), start)),
         h("div", { class: "check", style: "margin-top:8px" }, require, h("label", { for: "require-prediction" }, "Ask for a prediction before every injection (your instructor may require this)")),
         h(
           "details",
@@ -282,23 +307,22 @@ export function setupView(app: App): HTMLElement {
           chips(["uhplc", "pump", "dwell", "pressure"]),
         ),
         hasRuns ? h("p", { class: "note warn", style: "margin-top:8px" }, `Your notebook has ${s.runs.length} injection(s) under code ${s.seed}. Starting again discards them. Download the notebook first if you want to keep it.`) : null,
-        h("div", { class: "row", style: "margin-top:10px" }, start, hasRuns ? h("button", { type: "button", onClick: () => { app.showStart = false; pending = null; app.refresh(); } }, "Keep my notebook") : null),
+        hasRuns ? h("div", { class: "row", style: "margin-top:10px" }, h("button", { type: "button", onClick: () => { app.showStart = false; pending = null; app.refresh(); } }, "Keep my notebook")) : null,
         app.message ? h("p", { class: `note ${app.message.kind === "bad" ? "bad" : ""}`, style: "margin-top:8px" }, app.message.text) : null,
       ),
       h(
         "section",
         { class: "panel" },
         h("h2", {}, c.title),
-        h("p", {}, c.brief),
+        h("p", {}, annotate(c.brief)),
         h("ul", {}, c.product.claim.map((k) => h("li", {}, "Label claim: ", `${app.soluteName(k.soluteId)} ${k.mgPerG} mg/g`))),
-        h("p", { class: "muted" }, "Reference standards you can use: ", [...c.analytes, ...c.extraStandards].map((id) => app.catalog.solutes.get(id)?.name ?? id).join(", "), "."),
-        chips(["claim", "standard", "epimer", "marker", "recovery", "suitability"]),
+        h("p", { class: "muted" }, annotate(`Reference standards you can use: ${[...c.analytes, ...c.extraStandards].map((id) => app.catalog.solutes.get(id)?.name ?? id).join(", ")}.`)),
         h("h3", {}, "How the bench works"),
         h(
           "ul",
           {},
           h("li", {}, "Every injection costs instrument time and solvent. The running total is at the top of the page."),
-          h("li", {}, "The ", term("chromatogram", "chromatogram"), " is all you get. Peaks are not named for you: inject standards to find out which peak is which."),
+          h("li", {}, "The ", term("chromatogram", "chromatogram"), " is all you get. Nothing is labelled for you: inject standards to find out which peak is which. Working that out is part of the job."),
           h("li", {}, "Before each injection you can write what you expect to see. After it, the notebook asks what you saw, what you take it to mean, and what you will do next. That record is printed in your report."),
           h("li", {}, "Analysis opens up as you go: comparing runs, fitting a model from your own runs, measuring amounts, and checking the method."),
         ),

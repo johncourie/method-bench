@@ -584,15 +584,18 @@ function chooseModule(app: App, id: ModuleId | null, focusField: boolean): void 
 
 /** The instrument, drawn and operable. Its modules are also the headings of the settings under it. */
 function benchBlock(app: App): HTMLElement {
-  const toggle = h("button", { type: "button", class: "small", "aria-expanded": String(app.showBench), onClick: () => { app.showBench = !app.showBench; app.refresh(); } }, app.showBench ? "Hide the drawing" : "Show the instrument drawing");
+  // Short words on the buttons so they sit in one row; the full name is what assistive technology reads.
+  const SHORT: Record<ModuleId, string> = { pump: "Pump", sampler: "Autosampler", oven: "Column", detector: "Detector", solvents: "Solvents" };
   const modules = (Object.keys(MODULE_FIELD) as ModuleId[]).map((id) => {
-    const el = h("button", { type: "button", class: "small", "aria-pressed": String(app.litGroup === MODULE_GROUP[id].group), onClick: () => chooseModule(app, id, true) }, MODULE_FIELD[id].label);
+    const el = h("button", { type: "button", "aria-pressed": String(app.litGroup === MODULE_GROUP[id].group), onClick: () => chooseModule(app, id, true) }, SHORT[id]);
     el.id = `goto-${id}`;
+    el.setAttribute("aria-label", MODULE_FIELD[id].label);
     return el;
   });
-  const whole = h("button", { type: "button", class: "small", "aria-pressed": String(app.litGroup === null), onClick: () => chooseModule(app, null, false) }, "Whole instrument");
-  const buttons = h("div", { class: "row", role: "group", "aria-label": "Instrument modules" }, whole, modules);
-  if (!app.showBench) return h("div", { style: "display:grid;gap:8px" }, buttons, h("div", {}, toggle));
+  const whole = h("button", { type: "button", "aria-label": "All: the whole instrument", "aria-pressed": String(app.litGroup === null), onClick: () => chooseModule(app, null, false) }, "All");
+  const show = h("button", { type: "button", "aria-expanded": "false", onClick: () => { app.showBench = true; app.refresh(); } }, "Show the instrument drawing");
+  const buttons = h("div", { class: "pills", role: "group", "aria-label": "Instrument modules" }, whole, modules, app.showBench ? null : show);
+  if (!app.showBench) return buttons;
   // A module chosen on the drawing itself opens its settings too.
   const picked = bench?.focused ?? null;
   if (picked !== lastFocus) {
@@ -639,7 +642,10 @@ function benchBlock(app: App): HTMLElement {
       }).then((b) => { bench = b; (window as unknown as { methodBenchDrawing?: Bench }).methodBenchDrawing = b; }, () => { benchFailed = true; }).finally(() => { benchLoading = false; app.refresh(); });
     }
   }
-  return h("div", { style: "display:grid;gap:8px" }, holder, buttons, h("div", { class: "row", style: "justify-content:space-between" }, h("small", { class: "muted" }, "Pick a module to see its settings. Drag a knob sideways to turn it."), toggle));
+  // Hiding the drawing is a small control in its corner, out of the way of the settings.
+  const hide = h("button", { type: "button", class: "corner", "aria-label": "Hide the drawing", "aria-expanded": "true", onClick: () => { app.showBench = false; app.refresh(); } }, "Hide");
+  holder.appendChild(hide);
+  return h("div", { style: "display:grid;gap:6px" }, holder, buttons);
 }
 
 export function instrumentView(app: App): HTMLElement {

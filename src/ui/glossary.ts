@@ -37,6 +37,9 @@ export const GLOSSARY = {
   diluent: ["Diluent", "The solvent a sample or standard is dissolved in before injection."],
   buffer: ["Buffer", "An acid with its salt, added to solvent A to hold the pH steady. It works only within about one pH unit of its own value."],
   replicate: ["Replicate injections", "The same vial injected several times, to see how repeatable the instrument is."],
+  reversed: ["Reversed-phase", "The most common kind of liquid chromatography. The column packing is oily and the solvent is water mixed with an organic solvent, so oilier compounds hold on longer and come out later."],
+  decarboxylate: ["Decarboxylate", "To lose carbon dioxide, usually on heating. An acidic cannabinoid turns into its neutral form this way."],
+  identified: ["Compounds named", "Each compound of the case counts once, as soon as one peak in any run carries its name. A peak named Unknown does not count. A name is your claim, so it is only as good as the standard you checked it against."],
   debrief: ["Debrief", "The page that shows what was really in your sample and what the hidden model was. Opening it is recorded in your notebook."],
 } as const satisfies Record<string, readonly [string, string]>;
 
@@ -94,6 +97,29 @@ export function term(id: TermId, label?: string): HTMLButtonElement {
     open(b, id);
   });
   return b;
+}
+
+const INLINE: ReadonlyArray<[RegExp, TermId]> = [
+  [/epimeri[sz]e/i, "epimer"],
+  [/unretained marker/i, "marker"],
+  [/label claim/i, "claim"],
+  [/reference standards?/i, "standard"],
+  [/reversed-phase/i, "reversed"],
+  [/decarboxylate/i, "decarboxylate"],
+  [/suitable/i, "suitability"],
+];
+
+/** Running text with the first use of each known term turned into something that can be asked about. */
+export function annotate(text: string): Array<string | HTMLButtonElement> {
+  let parts: Array<string | HTMLButtonElement> = [text];
+  for (const [pattern, id] of INLINE) {
+    const i = parts.findIndex((x) => typeof x === "string" && pattern.test(x));
+    if (i < 0) continue;
+    const s = parts[i] as string;
+    const m = pattern.exec(s)!;
+    parts = [...parts.slice(0, i), s.slice(0, m.index), term(id, m[0]), s.slice(m.index + m[0].length), ...parts.slice(i + 1)];
+  }
+  return parts.filter((x) => x !== "");
 }
 
 /** A row of terms to ask about. */
