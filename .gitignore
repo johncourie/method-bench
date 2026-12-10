@@ -7,3 +7,4 @@ tools/.venv
 tools/downloads
 e2e/shots
 branding/logo-candidates
+/context/
