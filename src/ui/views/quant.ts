@@ -3,18 +3,40 @@ import { calibrate, quantify, recoveries, type Calibration, type SampleResult } 
 import type { App } from "../app.ts";
 import { Chart } from "../chart.ts";
 import { field, fixed, h, select, sig } from "../dom.ts";
+import { methodKey } from "../../lab/session.ts";
+import { chips } from "../glossary.ts";
 import { methodSummary } from "./instrument.ts";
 
 export function refMethodPicker(app: App): HTMLElement {
   const runs = app.lab.session.runs;
   const chosen = app.analysis.refRun;
   const latest = runs[runs.length - 1]?.id ?? 0;
-  const options = [{ value: "latest", label: `Latest run (run ${latest})` }, ...runs.map((r) => ({ value: String(r.id), label: `Run ${r.id}: ${methodSummary(app, r.method)}`.slice(0, 90) }))];
-  return field(
-    "Reference method: the method of",
-    select(chosen === null || !runs.some((r) => r.id === chosen) ? "latest" : String(chosen), options, (v) => { app.analysis.refRun = v === "latest" ? null : Number(v); app.analysisChanged(); }),
-    "Every run made with exactly this method is used.",
+  // One entry for each different method, named by its first run, with how many runs used it.
+  const groups = new Map<string, { first: number; ids: number[] }>();
+  for (const r of runs) {
+    const k = methodKey(r.method);
+    const g = groups.get(k);
+    if (g) g.ids.push(r.id);
+    else groups.set(k, { first: r.id, ids: [r.id] });
+  }
+  const chosenRun = chosen === null ? undefined : runs.find((r) => r.id === chosen);
+  const options = [
+    { value: "latest", label: `The method of the latest run (run ${latest})` },
+    ...[...groups.values()].map((g) => ({ value: String(g.first), label: `${g.ids.length === 1 ? `Run ${g.first}` : `Runs ${g.first} to ${g.ids[g.ids.length - 1]} (${g.ids.length} runs)`}: ${methodSummary(app, runs.find((r) => r.id === g.first)!.method)}` })),
+  ];
+  const f = field(
+    "Reference method",
+    select(chosenRun ? String(groups.get(methodKey(chosenRun.method))!.first) : "latest", options, (v) => { app.analysis.refRun = v === "latest" ? null : Number(v); app.analysisChanged(); }),
+    "Results are worked out from every run made with exactly this method.",
   );
+  f.style.gridColumn = "1 / -1";
+  return f;
+}
+
+/** Which analyte the page is about. Shared by Quantitation and by Suitability and validation. */
+export function analytePicker(app: App): HTMLElement {
+  const c = app.lab.case;
+  return field("Analyte", select(app.analysis.solute, c.analytes.map((id) => ({ value: id, label: app.catalog.solutes.get(id)?.name ?? id })), (v) => { app.analysis.solute = v; app.analysisChanged(); }));
 }
 
 export function calibrationFor(app: App, soluteId: string): Calibration | null {
@@ -119,12 +141,13 @@ export function quantView(app: App): HTMLElement {
       "section",
       { class: "panel" },
       h("h1", {}, "Quantitation"),
+      chips(["calibration", "weighting", "ql", "recovery", "spike", "claim"]),
       h("p", { class: "muted" }, methodSummary(app, m)),
       h(
         "div",
         { class: "cols" },
         refMethodPicker(app),
-        field("Analyte", select(app.analysis.solute, c.analytes.map((id) => ({ value: id, label: app.catalog.solutes.get(id)?.name ?? id })), (v) => { app.analysis.solute = v; app.analysisChanged(); })),
+        analytePicker(app),
         field("Response", select(app.analysis.response, [{ value: "area", label: "Peak area" }, { value: "height", label: "Peak height" }], (v) => { app.analysis.response = v; app.analysisChanged(); })),
         field("Weighting", select(app.analysis.weighting, [{ value: "none", label: "None" }, { value: "1/x", label: "1/x" }, { value: "1/x2", label: "1/x squared" }], (v) => { app.analysis.weighting = v; app.analysisChanged(); })),
       ),

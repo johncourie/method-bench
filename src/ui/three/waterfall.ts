@@ -163,7 +163,8 @@ export class Waterfall {
     const depth = traces.length > 1 ? (Z * opts.spacing) / (traces.length - 1) : 0;
 
     traces.forEach((tr, k) => {
-      const top = opts.normalise ? peak(tr) : common;
+      // A little headroom, so the tallest peak and its label stay inside the frame.
+      const top = (opts.normalise ? peak(tr) : common) / 0.9;
       // Keep the lowest and highest sample in each of about 1500 columns, so no spike is lost.
       const pts: number[] = [];
       const cols = 1500;

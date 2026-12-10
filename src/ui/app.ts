@@ -4,19 +4,21 @@ import type { Method } from "../engine/types.ts";
 import { Lab, loadSession, newSession, saveSession, type Catalog } from "../lab/session.ts";
 import type { AnalysisSettings, PredictionCheck, SampleSpec, StressAgent } from "../lab/types.ts";
 import { clear, h, resetIds, slug } from "./dom.ts";
+import { closeGloss } from "./glossary.ts";
+import { progress, roomOf, ROOMS, UTILITY, VIEW_LABEL, waitingFor } from "./rooms.ts";
 
 export type TabId = "setup" | "instrument" | "compare" | "model" | "quant" | "validation" | "report" | "limits" | "instructor";
 
 export const TABS: ReadonlyArray<{ id: TabId; label: string }> = [
-  { id: "setup", label: "Setup" },
-  { id: "instrument", label: "Instrument" },
+  { id: "setup", label: "Overview" },
+  { id: "instrument", label: "Bench" },
   { id: "compare", label: "Compare runs" },
   { id: "model", label: "Fit and predict" },
   { id: "quant", label: "Quantitation" },
   { id: "validation", label: "Suitability and validation" },
   { id: "report", label: "Report" },
-  { id: "limits", label: "Model and limits" },
-  { id: "instructor", label: "Instructor" },
+  { id: "limits", label: "How it works" },
+  { id: "instructor", label: "For instructors" },
 ];
 
 /** What the student has dialled in at the sample bench, before pressing Inject. */
@@ -74,6 +76,20 @@ export class App {
   map = { ...DEFAULT_MAP };
   /** Compare runs: which runs, what colour stands for, and how far apart the traces sit. */
   compare: { runs: Set<number>; touched: boolean; by: "run" | "sample" | "column" | "buffer" | "temp" | "ph" | "flow" | "tg" | "phi0" | "inj"; spacing: number; normalise: boolean } = { runs: new Set(), touched: false, by: "run", spacing: 0.5, normalise: false };
+  /** Bench settings groups that are open. Every group is open when `allSettings` is set. */
+  openGroups = new Set<string>(["sample", "pump", "detector"]);
+  /** Show every setting on the Bench, with nothing folded away. Remembered in this browser. */
+  allSettings = false;
+  /** The module last chosen on the instrument, whose settings are marked. */
+  litGroup: string | null = null;
+  /** Run whose notebook entry is open for writing. A saved entry is shown as prose until it is edited. */
+  editingEntry: number | null = null;
+  /** A step that asks to be confirmed before it is taken. */
+  confirming: "debrief" | "fresh" | null = null;
+  /** Whether the new-notebook form is shown on the Overview while a notebook is in progress. */
+  showStart = false;
+  /** Whether the introduction is shown on the Overview while a notebook is in progress. */
+  showIntro = false;
   /** Whether the instrument drawing is shown. */
   showBench = true;
   prediction: PredictionDraft = { text: "", kind: "none", a: "", b: "", value: null };
@@ -83,6 +99,8 @@ export class App {
   instructorOpen = false;
   private views = new Map<TabId, (app: App) => HTMLElement>();
   private openDetails = new Set<string>();
+  /** The view last used in each room, so coming back to a room returns to it. */
+  private lastIn = new Map<string, TabId>();
   private pointerDown = false;
   private pending = false;
   private timer: number | null = null;
@@ -101,6 +119,11 @@ export class App {
     } catch {
       // Storage blocked, or a stored notebook this version cannot read: start fresh.
     }
+    try {
+      this.allSettings = localStorage.getItem("method-bench-settings") === "all";
+    } catch {
+      // Storage blocked: the calm view is used.
+    }
     this.lab = new Lab(catalog, session);
     this.method = structuredClone(this.lab.case.defaultMethod);
     this.sample = this.freshSample();
@@ -108,7 +131,7 @@ export class App {
     if (last) {
       this.selectedRun = last.id;
       this.method = structuredClone(last.method);
-      this.tab = "instrument";
+      // A returning visitor meets the front door, which says where they left off. A link to a view still opens that view.
     }
     // A change event fires when a field loses focus, which is often the press of a
     // button. Rebuilding the page at that instant would destroy the button before its
@@ -123,7 +146,8 @@ export class App {
     document.addEventListener("pointerup", release, true);
     document.addEventListener("pointercancel", release, true);
     window.addEventListener("hashchange", () => {
-      const t = location.hash.slice(1) as TabId;
+      // An address with no view named is the front door.
+      const t = (location.hash.slice(1) || "setup") as TabId;
       if (t !== this.tab && TABS.some((x) => x.id === t)) this.go(t);
     });
   }
@@ -181,6 +205,9 @@ export class App {
     this.map = { ...DEFAULT_MAP };
     this.compare = { runs: new Set(), touched: false, by: "run", spacing: 0.5, normalise: false };
     this.prediction = { text: "", kind: "none", a: "", b: "", value: null };
+    this.editingEntry = null;
+    this.confirming = null;
+    this.showStart = false;
     this.persist();
   }
 
@@ -238,8 +265,11 @@ export class App {
       }
       if (last) {
         this.prediction = { text: "", kind: "none", a: "", b: "", value: null };
+        this.editingEntry = last.id;
         this.selectedRun = last.id;
         this.selectedPeak = null;
+        // Where the page is one column, bring the new chromatogram into view.
+        if (window.matchMedia("(max-width: 979px)").matches) window.setTimeout(() => document.getElementById("chromatogram")?.scrollIntoView({ block: "start", behavior: "auto" }), 60);
         const warnings = this.lab.execute(last).result.warnings;
         this.message = warnings.length ? { kind: "bad", text: warnings.join(" ") } : { kind: "ok", text: `Injection ${last.id} complete.` };
       }
@@ -276,9 +306,19 @@ export class App {
     this.views.set(id, view);
   }
 
+  setAllSettings(on: boolean): void {
+    this.allSettings = on;
+    try {
+      localStorage.setItem("method-bench-settings", on ? "all" : "calm");
+    } catch {
+      // Not remembered; still applied for this visit.
+    }
+  }
+
   go(tab: TabId): void {
     this.tab = tab;
     this.message = null;
+    this.confirming = null;
     try {
       if (location.hash.slice(1) !== tab) history.replaceState(null, "", `#${tab}`);
     } catch {
@@ -286,7 +326,7 @@ export class App {
     }
     this.render();
     window.scrollTo({ top: 0 });
-    document.getElementById(`tab-${tab}`)?.scrollIntoView({ block: "nearest", inline: "nearest" });
+    document.getElementById(`tab-${roomOf(tab) ?? ""}`)?.scrollIntoView({ block: "nearest", inline: "nearest" });
     document.getElementById("main")?.focus({ preventScroll: true });
   }
 
@@ -308,30 +348,58 @@ export class App {
     if (!main || !tablist) return;
     const active = document.activeElement instanceof HTMLElement ? document.activeElement.id : "";
     const scroll = window.scrollY;
+    // The Bench settings scroll on their own; a redraw must leave them where the reader had them.
+    const railScroll = main.querySelector(".rail-scroll")?.scrollTop ?? 0;
     const detailsKey = (d: HTMLDetailsElement): string => `${this.tab}|${d.querySelector("summary")?.textContent ?? ""}`;
-    main.querySelectorAll<HTMLDetailsElement>("details").forEach((d) => {
+    // Groups with a key keep their own state; the rest are remembered by their heading.
+    main.querySelectorAll<HTMLDetailsElement>("details:not([data-key])").forEach((d) => {
       if (d.open) this.openDetails.add(detailsKey(d));
       else this.openDetails.delete(detailsKey(d));
     });
     resetIds();
+    closeGloss();
     clear(tablist);
-    TABS.forEach((t, i) => {
-      const selected = t.id === this.tab;
-      const b = h("button", { role: "tab", type: "button", id: `tab-${t.id}`, "aria-selected": String(selected), "aria-controls": "main", tabindex: selected ? 0 : -1, onClick: () => this.go(t.id) }, t.label);
+    const room = roomOf(this.tab);
+    ROOMS.forEach((r, i) => {
+      const selected = r.id === room;
+      const b = h("button", { role: "tab", type: "button", id: `tab-${r.id}`, "aria-selected": String(selected), "aria-controls": "main", tabindex: selected || (room === null && i === 0) ? 0 : -1, onClick: () => this.go(selected && r.tabs.includes(this.tab) ? this.tab : (r.tabs.find((t) => t === this.lastIn.get(r.id)) ?? r.tabs[0]!)) }, r.label);
       b.addEventListener("keydown", (e) => {
-        const to = e.key === "ArrowRight" ? (i + 1) % TABS.length : e.key === "ArrowLeft" ? (i - 1 + TABS.length) % TABS.length : e.key === "Home" ? 0 : e.key === "End" ? TABS.length - 1 : -1;
+        const to = e.key === "ArrowRight" ? (i + 1) % ROOMS.length : e.key === "ArrowLeft" ? (i - 1 + ROOMS.length) % ROOMS.length : e.key === "Home" ? 0 : e.key === "End" ? ROOMS.length - 1 : -1;
         if (to < 0) return;
         e.preventDefault();
-        const next = TABS[to]!;
-        this.go(next.id);
+        const next = ROOMS[to]!;
+        this.go(next.tabs.find((t) => t === this.lastIn.get(next.id)) ?? next.tabs[0]!);
         document.getElementById(`tab-${next.id}`)?.focus();
       });
       tablist.appendChild(b);
     });
+    if (room) this.lastIn.set(room, this.tab);
+    const utility = document.getElementById("utility");
+    if (utility) {
+      clear(utility);
+      for (const u of UTILITY) utility.appendChild(h("button", { type: "button", class: "util", id: `util-${u.id}`, "aria-current": this.tab === u.id ? "page" : undefined, onClick: () => this.go(u.id) }, u.label));
+    }
     clear(main);
-    main.setAttribute("aria-labelledby", `tab-${this.tab}`);
+    main.setAttribute("aria-labelledby", room ? `tab-${room}` : `util-${this.tab}`);
     try {
       const view = this.views.get(this.tab);
+      if (room === "analysis") {
+        // The views inside Analysis, each saying what it is waiting for.
+        const p = progress(this);
+        const tabs = ROOMS.find((r) => r.id === "analysis")!.tabs;
+        main.appendChild(
+          h(
+            "div",
+            { class: "subnav no-print", role: "tablist", "aria-label": "Analysis views" },
+            tabs.map((t) => {
+              const wait = waitingFor(t, p);
+              return h("button", { role: "tab", type: "button", id: `view-tab-${t}`, "aria-selected": String(t === this.tab), "aria-controls": "main", onClick: () => this.go(t) }, h("strong", {}, VIEW_LABEL[t]), h("small", {}, wait === "" ? "ready" : wait));
+            }),
+          ),
+        );
+        const wait = waitingFor(this.tab, p);
+        if (wait !== "") main.appendChild(h("div", { class: "panel note no-print", id: "waiting" }, h("p", {}, `${VIEW_LABEL[this.tab]} has nothing to work on yet. To use it, ${wait}.`), h("button", { type: "button", class: "small", onClick: () => this.go("instrument") }, "Go to the Bench")));
+      }
       if (view) main.appendChild(view(this));
       const l = this.lab.ledger();
       const ledger = document.getElementById("ledger");
@@ -347,7 +415,7 @@ export class App {
       el.setAttribute("aria-label", el.querySelector("caption")?.textContent ?? `Table ${i + 1}, scrolls sideways`);
     });
     // Panels the viewer opened stay open across redraws.
-    main.querySelectorAll<HTMLDetailsElement>("details").forEach((d) => {
+    main.querySelectorAll<HTMLDetailsElement>("details:not([data-key])").forEach((d) => {
       if (this.openDetails.has(detailsKey(d))) d.open = true;
     });
     // Every control gets a stable id from what it is, so focus can be put back after a redraw.
@@ -363,6 +431,8 @@ export class App {
     const live = document.getElementById("live");
     const text = this.message?.text ?? "";
     if (live && live.textContent !== text) live.textContent = text;
+    const rail = main.querySelector(".rail-scroll");
+    if (rail) rail.scrollTop = railScroll;
     if (active) document.getElementById(active)?.focus({ preventScroll: true });
     window.scrollTo({ top: scroll });
     if (active && document.activeElement === document.body) main.focus({ preventScroll: true });

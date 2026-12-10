@@ -48,7 +48,14 @@ function debrief(app: App): HTMLElement {
       { class: "panel" },
       h("h2", {}, "Debrief"),
       h("p", {}, "The debrief shows what was really in your sample, which compound each peak was, and the true retention parameters beside your fitted ones. Opening it is recorded in your notebook and printed on your report."),
-      h("button", { type: "button", id: "open-debrief", onClick: () => { s.debriefAt = s.runs.length; app.persist(); app.refresh(); } }, "Open the debrief"),
+      app.confirming === "debrief"
+        ? h(
+            "div",
+            { class: "note warn", role: "group", "aria-label": "Confirm opening the debrief" },
+            h("p", {}, `Opening the debrief cannot be undone. Your report will say that it was opened after ${s.runs.length} injection(s), and your instructor will see that. Open it when you have finished your own investigation.`),
+            h("div", { class: "row" }, h("button", { type: "button", id: "confirm-debrief", onClick: () => { s.debriefAt = s.runs.length; app.confirming = null; app.persist(); app.refresh(); } }, "Open it and record that"), h("button", { type: "button", class: "primary", id: "cancel-debrief", onClick: () => { app.confirming = null; app.refresh(); } }, "Not now")),
+          )
+        : h("button", { type: "button", id: "open-debrief", onClick: () => { app.confirming = "debrief"; app.refresh(); } }, "Open the debrief"),
     );
   }
   const truth = truthFor(c, s.seed);

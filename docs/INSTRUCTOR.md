@@ -2,11 +2,11 @@
 
 ## Setting an exercise
 
-1. Open the Instructor tab and choose the case. Generate a list of assignment codes, or make up your own: any text works.
+1. Open the For instructors page (top right) and choose the case. Generate a list of assignment codes, or make up your own: any text works.
 2. Give each student a code. The code fixes that student's unknown sample, its hidden situation, and all detector noise. The same code always gives the same sample.
 3. Tell students which instrument to use if you want results to be comparable.
-4. Decide whether a prediction is compulsory. On the Setup tab, "Ask for a prediction before every injection" is ticked before starting the notebook. It is then fixed for that notebook and printed on the report, so tell students to tick it if you want it.
-5. Ask for two things: the printed report (Report tab, print or save as PDF) and the notebook file (Setup tab, Download notebook).
+4. Decide whether a prediction is compulsory. On the Overview, "Ask for a prediction before every injection" is ticked before starting the notebook. It is then fixed for that notebook and printed on the report, so tell students to tick it if you want it.
+5. Ask for two things: the printed report (Report, print or save as PDF) and the notebook file (Overview, Download notebook).
 
 The key table lists, for each code, the hidden situation, the true extraction recovery, and the true content of each analyte as the lot reached the student (after anything in its hidden history).
 
@@ -29,7 +29,11 @@ Things the notebook shows that the report alone does not:
 - Whether the student identified peaks by injecting standards or guessed.
 - Every method they tried.
 
-Load a student's notebook file on the Setup tab to see exactly what they saw: the file carries their processing choices (reference method, weighting, area or height, excluded points, integration threshold, suitability criteria) as well as every injection. The fingerprint on the report matches the fingerprint you get from the same file.
+Load a student's notebook file on the Overview to see exactly what they saw: the file carries their processing choices (reference method, weighting, area or height, excluded points, integration threshold, suitability criteria) as well as every injection. The fingerprint on the report matches the fingerprint you get from the same file.
+
+## What a student meets
+
+The page opens on an Overview that poses the question, shows how a run works with a small cartoon, and starts a notebook. The Bench shows a few levers (what to inject, flow, where the gradient starts and ends and how long it takes, wavelength) with the others folded under the module they belong to; "Show every setting" unfolds them all. Technical words explain themselves when pressed. A student who comes back later lands on a summary of where they left off. The debrief asks for confirmation before it opens, because opening it is recorded.
 
 ## The reasoning record
 
@@ -46,7 +50,7 @@ At present the hidden model has the same form as the model a student fits on the
 
 ## Marking a class
 
-On the Instructor tab, under "Mark a class", choose all the notebook files at once. The files are read in the page and are not sent anywhere.
+On the For instructors page, under "Mark a class", choose all the notebook files at once. The files are read in the page and are not sent anywhere.
 
 - The table has a row per notebook: injections, first and last injection time, predictions, how many were checked and agreed or differed (and how many misses were explained), observations, decisions, revisions and how many had a reason recorded beforehand, and whether the debrief was opened.
 - Under the table each notebook opens to show its hidden situation with a worked key, the reported content beside the true content, the reasoning record and the revisions.
@@ -71,7 +75,7 @@ Times come from the student's own computer clock, and a student can edit a noteb
 
 ## What the tool cannot stop
 
-This is a static web page. The instructor key is computed in the browser from the code, so a student who reads the source, or who simply opens the Instructor tab, can see it. The page asks them not to, and the notebook records what they actually did. A student can also start a fresh notebook under the same code, which clears the record that the debrief was opened, and the fingerprint is a checksum that ties a report to a file, not a seal. If the answer must be secret, mark the method and the reasoning rather than the number.
+This is a static web page. The instructor key is computed in the browser from the code, so a student who reads the source, or who simply opens the For instructors page, can see it. The page asks them not to, and the notebook records what they actually did. A student can also start a fresh notebook under the same code, which clears the record that the debrief was opened, and the fingerprint is a checksum that ties a report to a file, not a seal. If the answer must be secret, mark the method and the reasoning rather than the number.
 
 ## Suggested exercises
 

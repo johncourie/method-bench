@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { openView } from "./helpers.ts";
 
 const at = (page: Page, id: string): Promise<{ x: number; y: number }> =>
   page.evaluate((k) => (window as unknown as { methodBenchDrawing: { locate(id: string): { x: number; y: number } } }).methodBenchDrawing.locate(k), id);
@@ -91,7 +92,7 @@ test("the instrument drawing can be operated, and stays in step with the form", 
   await page.screenshot({ path: "e2e/shots/three-bench.png" }).catch(() => undefined); // a picture for review, never a reason to fail
 
   // The form route still reaches every setting, and the drawing can be put away.
-  await page.getByRole("button", { name: "Pump settings in the form" }).click();
+  await page.getByRole("button", { name: "Pump", exact: true }).click();
   await expect(page.getByLabel("Flow, mL/min")).toBeFocused();
   await page.getByRole("button", { name: "Hide the drawing" }).click();
   await expect(page.locator(".bench3d canvas")).toHaveCount(0);
@@ -111,7 +112,7 @@ test("run comparison draws, and its table carries the same information", async (
     await page.getByRole("button", { name: "Inject", exact: true }).click();
   }
   await expect(page.getByRole("heading", { name: "Chromatogram, run 3" })).toBeVisible();
-  await page.getByRole("tab", { name: "Compare runs" }).click();
+  await openView(page, "Compare runs");
   await page.getByLabel("Colour stands for", { exact: true }).selectOption("phi0");
   await expect(page.locator(".waterfall canvas")).toBeVisible();
   await expect(page.locator("table", { hasText: "Traces shown" }).locator("tbody tr")).toHaveCount(3);

@@ -566,9 +566,10 @@ export class Bench {
   }
 
   private paint(r: Readout, f: Frame | null): void {
-    const bg = "#0d1a14";
-    const fg = "#9df0b8";
-    const warn = "#ffb36b";
+    // Matte displays: dark ink on a pale panel, as on current instruments.
+    const bg = "#eef1ec";
+    const fg = "#1d2a26";
+    const warn = "#8a3d00";
     const p = f?.pressure ?? r.pressure;
     const set = (id: ModuleId, lines: string[], colour = fg): void => {
       const panel = this.panels.get(id);

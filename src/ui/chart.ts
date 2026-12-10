@@ -33,6 +33,8 @@ export interface ChartSpec {
   /** Start with this x window instead of the full range. */
   xWindow?: [number, number];
   yFloorZero?: boolean;
+  /** Called with the x value when the plot is clicked without dragging. */
+  onPick?: (x: number) => void;
 }
 
 const DASHES: number[][] = [[], [6, 3], [2, 3], [8, 3, 2, 3], [1, 2]];
@@ -102,7 +104,10 @@ export class Chart {
       this.drag = null;
       if (d && Math.abs(d.x1 - d.x0) > (this.currentView()[1] - this.currentView()[0]) * 0.02) {
         this.zoomTo([Math.min(d.x0, d.x1), Math.max(d.x0, d.x1)]);
-      } else this.draw();
+      } else {
+        this.draw();
+        if (d) this.spec?.onPick?.(d.x0);
+      }
     });
     this.canvas.addEventListener("pointerleave", () => {
       this.cursor = null;

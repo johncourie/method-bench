@@ -4,7 +4,8 @@ import { methodKey } from "../../lab/session.ts";
 import type { App } from "../app.ts";
 import { field, fixed, h, numberInput, sig } from "../dom.ts";
 import { methodSummary } from "./instrument.ts";
-import { calibrationFor, refMethodPicker } from "./quant.ts";
+import { analytePicker, calibrationFor, refMethodPicker } from "./quant.ts";
+import { chips } from "../glossary.ts";
 
 const verdict = (ok: boolean): HTMLElement => (ok ? h("span", { class: "pass" }, "meets") : h("span", { class: "fail" }, "fails"));
 
@@ -155,7 +156,7 @@ export function validationView(app: App): HTMLElement {
   return h(
     "div",
     { style: "display:grid;gap:16px" },
-    h("section", { class: "panel" }, h("h1", {}, "Suitability and validation"), h("p", { class: "muted" }, methodSummary(app, m)), h("div", { class: "cols" }, refMethodPicker(app))),
+    h("section", { class: "panel" }, h("h1", {}, "Suitability and validation"), h("p", { class: "muted" }, methodSummary(app, m)), h("div", { class: "cols" }, refMethodPicker(app), analytePicker(app)), h("p", { class: "muted", style: "margin-top:8px" }, "The validation evidence below is for the analyte chosen here. The suitability table covers every analyte."), chips(["suitability", "ich", "rs", "plates", "symmetry", "replicate"])),
     h(
       "section",
       { class: "panel" },

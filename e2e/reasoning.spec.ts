@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
+import { openView } from "./helpers.ts";
 
 /** Name every integrated peak of the selected run after the compound that really eluted there (a student would inject single standards). */
 async function nameSelectedRun(page: Page): Promise<void> {
@@ -69,10 +70,13 @@ test("a required prediction: refused without one, fixed once made, compared when
   // Entries survive a reload, and the prediction is not an editable field.
   await page.reload();
   await page.getByRole("button", { name: "View run 1" }).click();
+  // A saved entry is shown as prose until it is opened again.
+  await expect(page.locator(".entry")).toContainText("Ten peaks, the last pair close.");
+  await page.getByRole("button", { name: "Edit this entry" }).click();
   await expect(page.getByLabel("Observation: what does the chromatogram show?")).toHaveValue("Ten peaks, the last pair close.");
   await expect(page.getByText("CBD well before the THC pair")).toBeVisible();
 
-  await page.getByRole("tab", { name: "Report" }).click();
+  await openView(page, "Report");
   await expect(page.getByRole("heading", { name: "Reasoning" })).toBeVisible();
   await expect(page.getByText("required by this notebook")).toBeVisible();
   const record = page.getByRole("table", { name: "Reasoning record" });
@@ -92,12 +96,12 @@ test("marking a class: several notebooks in, a row each, a bad file reported, CS
   await expect(page.getByRole("heading", { name: "Notebook entry, run 1" })).toBeVisible();
   const mine = await page.evaluate(() => (window as unknown as { methodBench: any }).methodBench.exportSession() as string);
   const fingerprint = await (async () => {
-    await page.getByRole("tab", { name: "Report" }).click();
+    await openView(page, "Report");
     return (await page.getByRole("row", { name: /Notebook fingerprint/ }).getByRole("cell").textContent()) ?? "";
   })();
   const shipped = readFileSync(new URL("../public/examples/hemp-full-exercise.json", import.meta.url), "utf8");
 
-  await page.getByRole("tab", { name: "Instructor" }).click();
+  await openView(page, "Instructor");
   await page.getByRole("button", { name: "Show the instructor key" }).click();
   await page.locator("#marking-files").setInputFiles([
     { name: "student-a.json", mimeType: "application/json", buffer: Buffer.from(mine) },

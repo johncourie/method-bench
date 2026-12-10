@@ -19,15 +19,15 @@ It is a teaching instrument. It is not a substitute for commercial method-modell
 
 | Go to | What is there |
 |---|---|
-| [Setup](https://johncourie.github.io/method-bench/#setup) | Choose a case, enter an assignment code, pick an instrument. Use `DEMO-0001` to explore. |
-| [Instrument](https://johncourie.github.io/method-bench/#instrument) | The instrument, the method and sample forms, the chromatogram and its peak table. |
-| [Compare runs](https://johncourie.github.io/method-bench/#compare) | Overlay runs or spread them into a waterfall, coloured by a variable you choose. |
-| [Fit and predict](https://johncourie.github.io/method-bench/#model) | Fit a retention model from your own runs, predict a method, survey resolution. |
-| [Quantitation](https://johncourie.github.io/method-bench/#quant) | Calibration, weighting, residuals, limits, sample results, recovery. |
-| [Suitability and validation](https://johncourie.github.io/method-bench/#validation) | System suitability and an ICH Q2(R2) evidence table. |
-| [Report](https://johncourie.github.io/method-bench/#report) | A printable method report with a notebook fingerprint. |
-| [Model and limits](https://johncourie.github.io/method-bench/#limits) | Equations, where every parameter comes from, checks against the literature, the debrief. |
-| [Instructor](https://johncourie.github.io/method-bench/#instructor) | Assignment codes, the key, marking a class from its notebook files, and a rubric. |
+| [Overview](https://johncourie.github.io/method-bench/#setup) | The question, a thirty-second picture of how chromatography works, and where to start a notebook. Once a notebook is under way it shows where you left off. Use `DEMO-0001` to explore. |
+| [Bench](https://johncourie.github.io/method-bench/#instrument) | The instrument and its settings on the left, the chromatogram beside them on the right, then the peak table, spectra and the notebook entry for each run. |
+| Analysis: [Compare runs](https://johncourie.github.io/method-bench/#compare) | Overlay runs or spread them into a waterfall, coloured by a variable you choose. |
+| Analysis: [Fit and predict](https://johncourie.github.io/method-bench/#model) | Fit a retention model from your own runs, predict a method, survey resolution over gradient time and starting strength. |
+| Analysis: [Quantitation](https://johncourie.github.io/method-bench/#quant) | Calibration, weighting, residuals, limits, sample results, recovery. |
+| Analysis: [Suitability and validation](https://johncourie.github.io/method-bench/#validation) | System suitability and an ICH Q2(R2) evidence table. |
+| [Report](https://johncourie.github.io/method-bench/#report) | A printable method report with the reasoning record and a notebook fingerprint. |
+| [How it works](https://johncourie.github.io/method-bench/#limits) | Equations, where every parameter comes from, checks against the literature, what the tool cannot tell you, and the debrief. |
+| [For instructors](https://johncourie.github.io/method-bench/#instructor) | Assignment codes, the key, marking a class from its notebook files, and a rubric. |
 
 To look around in finished work instead of starting cold, open a sample notebook:
 
@@ -50,9 +50,10 @@ Each assignment code gives a student their own reproducible unknown, with one of
 
 ## What makes it different from a slider demo
 
+- **It is built for someone who has never seen a chromatogram.** The front door starts with the question a label raises, and a cartoon with one slider that shows what solvent strength does. The Bench shows a handful of levers with the rest one step away, keeps the chromatogram beside them, and every technical word explains itself when pressed. Each analysis view says what it is waiting for.
 - **The model is hidden and experiments cost something.** Peaks are not named. The student identifies them with standards and builds a retention model from two or more of their own runs. The true parameters appear only in a debrief, and opening the debrief is recorded.
 - **The signal is integrated, not looked up.** A detector trace with noise, drift and tailing is synthesized, then a peak-detection routine that sees only the trace integrates it. Co-elution, a sloping baseline or a wide calibration range corrupt results the way they do on an instrument.
-- **Every number says where it came from.** Each parameter is labelled reported, digitized, fitted or assumed, with its source. [Model and limits](https://johncourie.github.io/method-bench/#limits) states what the tool cannot tell you.
+- **Every number says where it came from.** Each parameter is labelled reported, digitized, fitted or assumed, with its source. [How it works](https://johncourie.github.io/method-bench/#limits) states what the tool cannot tell you.
 - **It is checked against the literature in the open.** Published methods are re-run in the simulator and the differences are shown, including one that does not agree.
 - **The notebook records reasoning, not only runs.** Before an injection the student can write what they expect, and optionally a retention time, a resolution or an elution order to check. The prediction is fixed at injection. Afterwards the notebook shows how the run compared, using the peaks the student named, and asks what they saw, what they take it to mean, what they will do next, and what the run does not support. An instructor can make the prediction compulsory.
 - **The notebook reproduces everything.** One file holds every injection and every processing choice. It gives the same numbers on any machine, which is what an instructor marks from.
@@ -100,9 +101,9 @@ No vendor's code, data, interface or terminology is used. Sources under non-comm
 
 See [`docs/INSTRUCTOR.md`](docs/INSTRUCTOR.md) for setting an exercise, the hidden situations, marking, and six suggested exercises.
 
-To mark a class, load all the notebook files at once on the Instructor tab. Each gets a row (injections, predictions made and how they compared, entries, revisions and whether a reason was recorded first), the reasoning in full underneath, and the reported result beside the true one. Two CSV files can be downloaded, one row per notebook and one row per injection. The tab also has a rubric for the reasoning record and a worked key for each hidden situation. The files are read in the page and go nowhere.
+To mark a class, load all the notebook files at once on the For instructors page. Each gets a row (injections, predictions made and how they compared, entries, revisions and whether a reason was recorded first), the reasoning in full underneath, and the reported result beside the true one. Two CSV files can be downloaded, one row per notebook and one row per injection. The page also has a rubric for the reasoning record and a worked key for each hidden situation. The files are read in the page and go nowhere.
 
-In brief: generate assignment codes on the [Instructor](https://johncourie.github.io/method-bench/#instructor) tab, hand one to each student, and ask for the printed report and the notebook file. Load a student's notebook on the Setup tab to see exactly what they saw.
+In brief: generate assignment codes on the [For instructors](https://johncourie.github.io/method-bench/#instructor) page, hand one to each student, and ask for the printed report and the notebook file. Load a student's notebook on the Overview to see exactly what they saw.
 
 The key is computed in the page, as it must be for a static site, so a student who looks can find it, and a student can restart a notebook. The notebook file records every injection and every processing choice, which shows whether a result was earned. Mark the method and the reasoning, not only the number.
 

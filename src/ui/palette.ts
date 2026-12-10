@@ -3,7 +3,7 @@
 // tests/palette.test.ts checks. No DOM in this file, so it can be tested directly.
 
 /** Backgrounds a trace or swatch can sit on, per theme. Kept in step with styles.css by the test. */
-export const BACKGROUNDS = { light: ["#f4f5f7", "#ffffff", "#eceef2"], dark: ["#12151a", "#1b2027", "#252b34"] } as const;
+export const BACKGROUNDS = { light: ["#f6f2ea", "#ffffff", "#efe9dd"], dark: ["#12151a", "#1b2027", "#252b34"] } as const;
 
 /** Categorical colours after Okabe and Ito, adjusted in lightness for each theme. */
 const CATEGORICAL = {

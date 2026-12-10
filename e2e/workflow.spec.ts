@@ -1,5 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
+import { openView } from "./helpers.ts";
 
 const TABS = ["setup", "instrument", "compare", "model", "quant", "validation", "report", "limits", "instructor"] as const;
 
@@ -76,7 +77,7 @@ test("a full exercise: calibrate, quantify, validate, report, debrief", async ({
   await expect(page.getByText(/Lowest spectral match/)).toBeVisible();
 
   // Quantitation.
-  await page.getByRole("tab", { name: "Quantitation" }).click();
+  await openView(page, "Quantitation");
   await page.getByLabel("Analyte", { exact: true }).selectOption("cbd");
   await page.getByLabel("Weighting", { exact: true }).selectOption("1/x");
   const regression = page.locator("table", { hasText: "Regression" });
@@ -96,35 +97,38 @@ test("a full exercise: calibrate, quantify, validate, report, debrief", async ({
   expect(check.shown).toBeGreaterThan(1);
 
   // Suitability and validation.
-  await page.getByRole("tab", { name: "Suitability and validation" }).click();
+  await openView(page, "Suitability and validation");
   const sst = page.locator("section", { hasText: "System suitability" }).locator("table");
   await expect(sst.locator("tbody tr").filter({ hasText: "CBN" })).toContainText("6");
   await expect(page.locator("table", { hasText: "Characteristic" })).toContainText("Specificity");
   await expect(page.locator("table", { hasText: "Characteristic" })).toContainText("blank clean at the analyte position");
 
   // Report.
-  await page.getByRole("tab", { name: "Report" }).click();
+  await openView(page, "Report");
   await expect(page.getByText("Notebook fingerprint")).toBeVisible();
   const fp = await page.locator("tr", { hasText: "Notebook fingerprint" }).locator("td").textContent();
   expect(fp).toMatch(/^[0-9A-F]{8}-[0-9A-F]{8}$/);
 
   // Model and limits, with the debrief.
-  await page.getByRole("tab", { name: "Model and limits" }).click();
+  await openView(page, "Model and limits");
   await expect(page.getByRole("heading", { name: "Checks against the literature" })).toBeVisible();
   await page.getByRole("button", { name: "Open the debrief" }).click();
+  // Opening it is recorded for good, so the page asks first.
+  await expect(page.getByText(/cannot be undone/)).toBeVisible();
+  await page.getByRole("button", { name: "Open it and record that" }).click();
   await expect(page.getByText(/True extraction recovery/)).toBeVisible();
-  await page.getByRole("tab", { name: "Report" }).click();
+  await openView(page, "Report");
   await expect(page.locator("tr", { hasText: "Debrief opened" })).toContainText("yes, after 15");
 
   // Instructor key.
-  await page.getByRole("tab", { name: "Instructor" }).click();
+  await openView(page, "Instructor");
   await page.getByRole("button", { name: "Show the instructor key" }).click();
   await page.getByRole("button", { name: "Generate codes" }).click();
   await expect(page.locator("table", { hasText: "Recovery" }).locator("tbody tr")).toHaveCount(12);
 
   // The notebook survives a reload, and the fingerprint with it changes only because the debrief was opened.
   await page.reload();
-  await page.getByRole("tab", { name: "Instrument" }).click();
+  await openView(page, "Instrument");
   await expect(page.getByRole("heading", { name: /Chromatogram, run 15/ })).toBeVisible();
   expect(errors).toEqual([]);
 });
@@ -140,7 +144,7 @@ test("fit two scouting gradients, predict a third method, and confirm it by inje
     await expect(page.locator("#live")).toHaveText(/complete|run/);
     await nameSelectedRun(page);
   }
-  await page.getByRole("tab", { name: "Fit and predict" }).click();
+  await openView(page, "Fit and predict");
   await page.getByLabel("Use run 1 in the fit").check();
   await page.getByLabel("Use run 2 in the fit").check();
   const fitted = page.locator("table", { hasText: "Fitted model" });
@@ -149,10 +153,10 @@ test("fit two scouting gradients, predict a third method, and confirm it by inje
   await page.screenshot({ path: "e2e/shots/03-model.png", fullPage: true }).catch(() => undefined); // a picture for review, never a reason to fail
   // Load a cell from the map, inject it, and compare prediction with observation.
   await page.locator("#map-2-4").click();
-  await page.getByRole("tab", { name: "Instrument" }).click();
+  await openView(page, "Instrument");
   await page.getByRole("button", { name: "Inject", exact: true }).click();
   await nameSelectedRun(page);
-  await page.getByRole("tab", { name: "Fit and predict" }).click();
+  await openView(page, "Fit and predict");
   const pred = page.locator("section", { hasText: "Prediction for the method in the editor" }).locator("table tbody tr");
   await expect(pred).toHaveCount(9);
   const errs = await pred.evaluateAll((rows) => rows.map((r) => Number((r as HTMLTableRowElement).cells[5]!.textContent)));

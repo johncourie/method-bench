@@ -1,6 +1,7 @@
 // Browser regressions for defects found in the usability review of 2026-11-13.
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test } from "@playwright/test";
+import { openView } from "./helpers.ts";
 
 test("an edit followed straight away by a click on Inject is not lost", async ({ page }) => {
   await page.goto("/");
@@ -21,7 +22,7 @@ test("keyboard focus survives edits and button presses", async ({ page }) => {
   await page.waitForTimeout(50);
   // Focus moved on to the next control, not to the top of the page.
   expect(await page.evaluate(() => document.activeElement?.tagName)).toBe("INPUT");
-  expect(await page.evaluate(() => (document.activeElement as HTMLElement).id)).toContain("injection");
+  expect(await page.evaluate(() => (document.activeElement as HTMLElement).id)).toContain("starts-at");
   await page.getByRole("button", { name: "Add step" }).focus();
   await page.keyboard.press("Enter");
   await page.waitForTimeout(50);
@@ -49,22 +50,22 @@ test("a damaged notebook file is refused and the app keeps working, also after r
   await page.goto("/");
   await page.getByRole("button", { name: /^(Start|Discard)/ }).click();
   await page.getByRole("button", { name: "Inject", exact: true }).click();
-  await page.getByRole("tab", { name: "Setup" }).click();
+  await openView(page, "Setup");
   const good = await page.evaluate(() => (window as unknown as { methodBench: any }).methodBench.exportSession());
   const bad = JSON.parse(good);
   bad.runs[0].method.columnId = "no-such-column";
   await page.getByLabel("Load a notebook").setInputFiles({ name: "bad.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(bad)) });
   await expect(page.locator("#live")).toHaveText(/column this version does not have/);
   await page.reload();
-  await page.getByRole("tab", { name: "Instrument" }).click();
+  await openView(page, "Instrument");
   await expect(page.getByRole("heading", { name: "Chromatogram, run 1" })).toBeVisible();
   // A good file still loads, and brings its processing choices with it.
   const edited = JSON.parse(good);
   edited.analysis.weighting = "1/x";
   edited.analysis.response = "height";
-  await page.getByRole("tab", { name: "Setup" }).click();
+  await openView(page, "Setup");
   await page.getByLabel("Load a notebook").setInputFiles({ name: "good.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(edited)) });
-  await page.getByRole("tab", { name: "Quantitation" }).click();
+  await openView(page, "Quantitation");
   await expect(page.getByLabel("Weighting", { exact: true })).toHaveValue("1/x");
   await expect(page.getByLabel("Response", { exact: true })).toHaveValue("height");
 });
@@ -76,7 +77,7 @@ test("text typed as a name cannot inject markup", async ({ page }) => {
   await name.press("Tab");
   await page.getByRole("button", { name: /^(Start|Discard)/ }).click();
   await page.getByRole("button", { name: "Inject", exact: true }).click();
-  await page.getByRole("tab", { name: "Report" }).click();
+  await openView(page, "Report");
   await expect(page.getByText('<img src=x onerror="window.__pwned=1">')).toBeVisible();
   expect(await page.evaluate(() => (window as unknown as { __pwned?: number }).__pwned)).toBeUndefined();
 });
@@ -87,7 +88,7 @@ test("switching tabs at phone width starts at the top of the new tab", async ({ 
   await page.getByRole("button", { name: /^(Start|Discard)/ }).click();
   await page.getByRole("button", { name: "Inject", exact: true }).click();
   await page.evaluate(() => window.scrollTo(0, 2500));
-  await page.getByRole("tab", { name: "Report" }).click();
+  await openView(page, "Report");
   await expect(page.getByRole("heading", { name: "Report", exact: true })).toBeInViewport();
 });
 
@@ -112,11 +113,11 @@ test("the resolution map passes the accessibility scan in the dark theme and the
     });
   }
   await page.evaluate(() => document.documentElement.setAttribute("data-theme", "dark"));
-  await page.getByRole("tab", { name: "Fit and predict" }).click();
+  await openView(page, "Fit and predict");
   await expect(page.getByRole("group", { name: "Critical resolution map" }).getByRole("button")).toHaveCount(70);
   const axe = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
   expect(axe.violations.map((v) => `${v.id} ${v.nodes[0]?.target}`)).toEqual([]);
-  await page.getByRole("tab", { name: "Report" }).click();
+  await openView(page, "Report");
   await page.emulateMedia({ media: "print" });
   await expect(page.getByRole("heading", { name: "Report", exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Print or save as PDF" })).toBeHidden();

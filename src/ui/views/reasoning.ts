@@ -40,7 +40,7 @@ function compoundOptions(app: App): Array<{ value: string; label: string }> {
 export function predictionBlock(app: App): HTMLElement {
   const p = app.prediction;
   const required = app.lab.session.requirePrediction;
-  const text = h("textarea", { rows: 3, value: p.text, id: "prediction" });
+  const text = h("textarea", { rows: 3, value: p.text, id: "prediction", placeholder: "For example: nine peaks, with the last two close together, because they differ by one small group." });
   text.addEventListener("input", () => { p.text = text.value; });
   const kinds = [
     { value: "none" as const, label: "None" },
@@ -69,8 +69,7 @@ export function predictionBlock(app: App): HTMLElement {
           : [];
   return h(
     "div",
-    { style: "margin-top:12px" },
-    h("h3", {}, "Before you inject"),
+    {},
     field("What do you expect to see, and why?", text, required ? "This notebook asks for a prediction before each injection. It is fixed once you inject." : "Fixed once you inject, and printed in your report."),
     h("div", { class: "cols", style: "margin-top:8px" }, field("A prediction to check", select(p.kind, kinds, (v) => { p.kind = v; app.refresh(); })), detail),
     p.kind !== "none" ? h("p", { class: "muted", style: "margin-top:6px" }, "The comparison is made with the peaks you name in the run, so it appears once those peaks are named.") : null,
@@ -87,8 +86,15 @@ export function entryBlock(app: App, ex: Executed): HTMLElement {
     app.persist();
     if (redraw) app.refresh();
   };
+  const GHOST = {
+    observation: "For example: nine peaks between 4 and 21 min. Peaks 5 and 6 overlap, resolution 0.9.",
+    interpretation: "For example: the two that overlap are probably the pair that differ least, so strength alone will not part them.",
+    reason: "For example: a shallower gradient gives that pair more time to separate.",
+    unsupported: "For example: this run does not show which peak is which. No single standards yet.",
+    miss: "For example: I assumed the column volume from the label and it is larger.",
+  } as const;
   const area = (key: "observation" | "interpretation" | "reason" | "unsupported" | "miss", rows: number): HTMLTextAreaElement => {
-    const el = h("textarea", { rows, value: q[key], id: `entry-${key}-${r.id}` });
+    const el = h("textarea", { rows, value: q[key], id: `entry-${key}-${r.id}`, placeholder: GHOST[key] });
     el.addEventListener("change", () => write({ [key]: el.value }));
     return el;
   };
@@ -98,13 +104,37 @@ export function entryBlock(app: App, ex: Executed): HTMLElement {
     { value: "retain" as const, label: "Keep the method" },
   ];
   const missed = o.status === "compared" && !o.agrees;
-  return h(
-    "div",
-    { style: "margin-top:14px" },
+  const head = [
     h("h3", {}, `Notebook entry, run ${r.id}`),
     h("p", { class: "muted" }, `Injected ${stamp(r.at)}.`),
     h("p", {}, h("strong", {}, "Prediction. "), q.prediction !== "" ? q.prediction : "None was written for this injection."),
     q.check ? h("p", { class: missed ? "note warn" : "note", id: `outcome-${r.id}` }, outcomeText(app, q.check, o)) : null,
+  ];
+  // A saved entry reads as prose. It opens for writing when new, when asked, and when a missed prediction still wants an account.
+  const writing = app.editingEntry === r.id || !hasAfterRun(q);
+  if (!writing) {
+    const line = (label: string, text: string): HTMLElement | null => (text !== "" ? h("p", {}, h("strong", {}, `${label}. `), text) : null);
+    return h(
+      "div",
+      { style: "margin-top:14px" },
+      head,
+      h(
+        "div",
+        { class: "entry" },
+        line("Why it differed", q.miss),
+        line("Observation", q.observation),
+        line("Interpretation", q.interpretation),
+        line("Next step", q.decision === "change" ? `Change the method. ${q.reason}` : q.decision === "retain" ? `Keep the method. ${q.reason}` : q.reason),
+        line("Not supported", q.unsupported),
+      ),
+      missed && q.miss === "" ? h("p", { class: "muted" }, "The prediction differed from the run and no account of why has been written.") : null,
+      h("button", { type: "button", class: "small", id: `edit-entry-${r.id}`, style: "margin-top:6px", onClick: () => { app.editingEntry = r.id; app.refresh(); } }, "Edit this entry"),
+    );
+  }
+  return h(
+    "div",
+    { style: "margin-top:14px" },
+    head,
     missed ? h("div", { style: "margin-bottom:8px" }, field("Why did the run differ from your prediction?", area("miss", 3), "A miss you can explain is worth more than a hit you cannot.")) : null,
     h(
       "div",
@@ -118,6 +148,7 @@ export function entryBlock(app: App, ex: Executed): HTMLElement {
       h("div", { style: "display:grid;gap:8px;align-content:start" }, field("Next step", select(q.decision, decisions, (v) => write({ decision: v }))), field("Reason for that step", area("reason", 2))),
       field("What this result does not support", area("unsupported", 3), "A claim someone might make from this run that the run cannot carry."),
     ),
+    h("div", { class: "row", style: "margin-top:8px" }, h("button", { type: "button", class: "small", id: `save-entry-${r.id}`, onClick: () => { app.editingEntry = null; app.refresh(); } }, "Save entry"), h("small", { class: "muted" }, "Entries are kept as you type. Saving folds this one away so the notebook reads as a record.")),
   );
 }
 
