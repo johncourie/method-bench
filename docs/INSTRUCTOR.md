@@ -5,7 +5,8 @@
 1. Open the Instructor tab and choose the case. Generate a list of assignment codes, or make up your own: any text works.
 2. Give each student a code. The code fixes that student's unknown sample, its hidden situation, and all detector noise. The same code always gives the same sample.
 3. Tell students which instrument to use if you want results to be comparable.
-4. Ask for two things: the printed report (Report tab, print or save as PDF) and the notebook file (Setup tab, Download notebook).
+4. Decide whether a prediction is compulsory. On the Setup tab, "Ask for a prediction before every injection" is ticked before starting the notebook. It is then fixed for that notebook and printed on the report, so tell students to tick it if you want it.
+5. Ask for two things: the printed report (Report tab, print or save as PDF) and the notebook file (Setup tab, Download notebook).
 
 The key table lists, for each code, the hidden situation, the true extraction recovery, and the true content of each analyte as the lot reached the student (after anything in its hidden history).
 
@@ -29,6 +30,44 @@ Things the notebook shows that the report alone does not:
 - Every method they tried.
 
 Load a student's notebook file on the Setup tab to see exactly what they saw: the file carries their processing choices (reference method, weighting, area or height, excluded points, integration threshold, suitability criteria) as well as every injection. The fingerprint on the report matches the fingerprint you get from the same file.
+
+## The reasoning record
+
+Each injection carries the time it was made and a notebook entry:
+
+- **Before:** a prediction in words, and optionally something to check: the retention time of a compound, the resolution of a pair, or which of two elutes first. It is fixed when the injection is made.
+- **After:** how the run compared with the check, an observation, an interpretation, a decision to change or keep the method with the reason, what the run does not support, and, where the prediction missed, the student's account of why.
+
+The comparison uses the peaks the integrator found and the names the student gave them. Until the student has named the peaks involved, nothing is compared. A retention time within 2% and a resolution within 0.2 count as agreeing.
+
+The report prints the record, and a table of every change of method beside the reason recorded on the run before it.
+
+At present the hidden model has the same form as the model a student fits on the Fit and predict tab, so a careful prediction from a good fit will usually agree. Predictions made by judgement, before a model exists, are where the misses are. A later version makes the bench less ideal; see `DECISIONS.md`, 2026-12-10.
+
+## Marking a class
+
+On the Instructor tab, under "Mark a class", choose all the notebook files at once. The files are read in the page and are not sent anywhere.
+
+- The table has a row per notebook: injections, first and last injection time, predictions, how many were checked and agreed or differed (and how many misses were explained), observations, decisions, revisions and how many had a reason recorded beforehand, and whether the debrief was opened.
+- Under the table each notebook opens to show its hidden situation with a worked key, the reported content beside the true content, the reasoning record and the revisions.
+- "Download the class table" gives one row per notebook. "Download every reasoning entry" gives one row per injection, for reading or coding the text elsewhere.
+- A file that is damaged or is not a notebook is listed with the reason.
+
+Notebooks made before version 0.10 have no times or entries. They load and give the same results and fingerprint as before.
+
+### Rubric
+
+The size of a miss is not marked. A prediction that was wrong, explained and acted on is better work than one that was right with no reasoning behind it.
+
+| Part | Not yet | Developing | Sound |
+|---|---|---|---|
+| Prediction | Missing, or says only that peaks will appear. | States an outcome without a reason for expecting it. | States an outcome that could turn out wrong, and the reason for expecting it. |
+| Observation | Repeats the prediction or jumps to a conclusion. | Describes the chromatogram loosely. | Reports what the trace shows in numbers (retention, resolution, shape, area) before saying what it means. |
+| Interpretation, and the account of a miss | A miss is passed over, or put down to the instrument with no evidence. | A cause is named but nothing is done to test it. | A cause is named, and the next injection is chosen so that it can show the cause to be wrong. |
+| Revision | Settings change with no reason recorded. | A reason is given, but several settings change at once. | Each change follows from the entry before it, and changes are kept apart so the effect of each can be read. |
+| Limits of the evidence | Nothing recorded. | A general caution that would fit any run. | Names a specific claim this run cannot carry, and what would be needed to carry it. |
+
+Times come from the student's own computer clock, and a student can edit a notebook file by hand. Treat the times as a guide to the order and pace of the work.
 
 ## What the tool cannot stop
 

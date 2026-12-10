@@ -11,7 +11,7 @@ import { reportView } from "./ui/views/report.ts";
 import { setupView } from "./ui/views/setup.ts";
 import { validationView } from "./ui/views/validation.ts";
 
-const VERSION = "0.9.0";
+const VERSION = "0.10.0";
 
 const app = new App(catalog, VERSION);
 app.register("setup", setupView);

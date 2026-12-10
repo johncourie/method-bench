@@ -6,7 +6,7 @@ import { describeSpec } from "../../lab/samples.ts";
 import type { RunRecord } from "../../lab/types.ts";
 import type { App } from "../app.ts";
 import { field, h, select } from "../dom.ts";
-import { CATEGORICAL, ramp } from "../three/common.ts";
+import { categoricalNow, ramp } from "../three/common.ts";
 import { Waterfall, type Trace } from "../three/waterfall.ts";
 import { methodSummary } from "./instrument.ts";
 
@@ -43,7 +43,8 @@ export function compareView(app: App): HTMLElement {
   const nums = values.filter((v): v is number => typeof v === "number");
   const lo = Math.min(...nums);
   const hi = Math.max(...nums);
-  const colourOf = (v: number | string): string => (typeof v === "number" ? ramp(hi > lo ? (0.9 * (v - lo)) / (hi - lo) : 0.3) : CATEGORICAL[distinct.indexOf(v) % CATEGORICAL.length]!);
+  const palette = categoricalNow();
+  const colourOf = (v: number | string): string => (typeof v === "number" ? ramp(hi > lo ? (0.9 * (v - lo)) / (hi - lo) : 0.3) : palette[distinct.indexOf(v) % palette.length]!);
 
   const executed = chosen.map((r) => app.lab.execute(r));
   const traces: Trace[] = executed.map((ex, i) => ({ label: String(ex.record.id), colour: colourOf(values[i]!), time: ex.result.time, signal: ex.result.signal }));

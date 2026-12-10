@@ -2,7 +2,7 @@
 
 import type { Method } from "../engine/types.ts";
 import { Lab, loadSession, newSession, saveSession, type Catalog } from "../lab/session.ts";
-import type { AnalysisSettings, SampleSpec, StressAgent } from "../lab/types.ts";
+import type { AnalysisSettings, PredictionCheck, SampleSpec, StressAgent } from "../lab/types.ts";
 import { clear, h, resetIds, slug } from "./dom.ts";
 
 export type TabId = "setup" | "instrument" | "compare" | "model" | "quant" | "validation" | "report" | "limits" | "instructor";
@@ -34,6 +34,25 @@ export interface SampleDraft {
   diluentPct: number;
 }
 
+/** The prediction being written for the next injection. */
+export interface PredictionDraft {
+  text: string;
+  kind: "none" | PredictionCheck["kind"];
+  /** Compound for a retention time; first of a pair otherwise. */
+  a: string;
+  b: string;
+  value: number | null;
+}
+
+/** One notebook loaded on the Instructor tab for marking. */
+export interface Marked {
+  file: string;
+  lab: Lab | null;
+  /** Fingerprint of the notebook, or the reason it could not be read. */
+  fingerprint: string;
+  error: string | null;
+}
+
 const STORE_KEY = "method-bench-session-v1";
 const DEFAULT_MAP = { tgMin: 5, tgMax: 40, phiMin: 0.05, phiMax: 0.5, phiEnd: 0.95 };
 
@@ -57,6 +76,9 @@ export class App {
   compare: { runs: Set<number>; touched: boolean; by: "run" | "sample" | "column" | "buffer" | "temp" | "ph" | "flow" | "tg" | "phi0" | "inj"; spacing: number; normalise: boolean } = { runs: new Set(), touched: false, by: "run", spacing: 0.5, normalise: false };
   /** Whether the instrument drawing is shown. */
   showBench = true;
+  prediction: PredictionDraft = { text: "", kind: "none", a: "", b: "", value: null };
+  /** Notebooks loaded for marking. Held in memory only. */
+  marked: Marked[] = [];
   instructorCodes = "";
   instructorOpen = false;
   private views = new Map<TabId, (app: App) => HTMLElement>();
@@ -136,11 +158,12 @@ export class App {
   }
 
   /** Start an empty notebook. */
-  reset(caseId: string, seed: string, instrumentId: string, student: string): void {
+  reset(caseId: string, seed: string, instrumentId: string, student: string, requirePrediction = false): void {
     const c = this.catalog.cases.get(caseId);
     if (!c) return;
     const s = newSession(c, seed.trim().slice(0, 200) || "DEMO-0001", instrumentId);
     s.student = student;
+    s.requirePrediction = requirePrediction;
     this.adopt(new Lab(this.catalog, s));
   }
 
@@ -157,6 +180,7 @@ export class App {
     this.fitPlates = 10000;
     this.map = { ...DEFAULT_MAP };
     this.compare = { runs: new Set(), touched: false, by: "run", spacing: 0.5, normalise: false };
+    this.prediction = { text: "", kind: "none", a: "", b: "", value: null };
     this.persist();
   }
 
@@ -188,13 +212,32 @@ export class App {
     return { kind: "unknown", prep: d.prep, mg: d.mg, ml: d.ml, dilution: d.dilution, ...(Object.keys(spike).length ? { spike } : {}), ...stress };
   }
 
+  /** The checkable part of the prediction draft, or null when none was asked for. Throws when it is half filled in. */
+  checkFromDraft(): PredictionCheck | null {
+    const p = this.prediction;
+    if (p.kind === "none") return null;
+    const unfinished = new Error("The prediction to check is not complete. Finish it, or set it to none.");
+    if (p.a === "") throw unfinished;
+    if (p.kind === "tR") {
+      if (p.value === null || !(p.value > 0)) throw unfinished;
+      return { kind: "tR", soluteId: p.a, min: p.value };
+    }
+    if (p.b === "" || p.a === p.b) throw unfinished;
+    if (p.kind === "order") return { kind: "order", first: p.a, second: p.b };
+    if (p.value === null || p.value < 0) throw unfinished;
+    return { kind: "rs", a: p.a, b: p.b, value: p.value };
+  }
+
   inject(): void {
     try {
       let last = null;
+      // The clock is read here, at the bench. The notebook and the engine have none.
+      const entry = { at: new Date().toISOString(), prediction: this.prediction.text, check: this.checkFromDraft() };
       for (let i = 0; i < Math.max(1, Math.min(10, Math.round(this.sample.replicates))); i++) {
-        last = this.lab.inject(this.method, this.specFromDraft(), this.sample.diluentPct / 100);
+        last = this.lab.inject(this.method, this.specFromDraft(), this.sample.diluentPct / 100, entry);
       }
       if (last) {
+        this.prediction = { text: "", kind: "none", a: "", b: "", value: null };
         this.selectedRun = last.id;
         this.selectedPeak = null;
         const warnings = this.lab.execute(last).result.warnings;

@@ -27,7 +27,7 @@ It is a teaching instrument. It is not a substitute for commercial method-modell
 | [Suitability and validation](https://johncourie.github.io/method-bench/#validation) | System suitability and an ICH Q2(R2) evidence table. |
 | [Report](https://johncourie.github.io/method-bench/#report) | A printable method report with a notebook fingerprint. |
 | [Model and limits](https://johncourie.github.io/method-bench/#limits) | Equations, where every parameter comes from, checks against the literature, the debrief. |
-| [Instructor](https://johncourie.github.io/method-bench/#instructor) | Assignment codes and the key. |
+| [Instructor](https://johncourie.github.io/method-bench/#instructor) | Assignment codes, the key, marking a class from its notebook files, and a rubric. |
 
 To look around in finished work instead of starting cold, open a sample notebook:
 
@@ -54,6 +54,7 @@ Each assignment code gives a student their own reproducible unknown, with one of
 - **The signal is integrated, not looked up.** A detector trace with noise, drift and tailing is synthesized, then a peak-detection routine that sees only the trace integrates it. Co-elution, a sloping baseline or a wide calibration range corrupt results the way they do on an instrument.
 - **Every number says where it came from.** Each parameter is labelled reported, digitized, fitted or assumed, with its source. [Model and limits](https://johncourie.github.io/method-bench/#limits) states what the tool cannot tell you.
 - **It is checked against the literature in the open.** Published methods are re-run in the simulator and the differences are shown, including one that does not agree.
+- **The notebook records reasoning, not only runs.** Before an injection the student can write what they expect, and optionally a retention time, a resolution or an elution order to check. The prediction is fixed at injection. Afterwards the notebook shows how the run compared, using the peaks the student named, and asks what they saw, what they take it to mean, what they will do next, and what the run does not support. An instructor can make the prediction compulsory.
 - **The notebook reproduces everything.** One file holds every injection and every processing choice. It gives the same numbers on any machine, which is what an instructor marks from.
 
 ## The instrument
@@ -98,6 +99,8 @@ No vendor's code, data, interface or terminology is used. Sources under non-comm
 ## For instructors
 
 See [`docs/INSTRUCTOR.md`](docs/INSTRUCTOR.md) for setting an exercise, the hidden situations, marking, and six suggested exercises.
+
+To mark a class, load all the notebook files at once on the Instructor tab. Each gets a row (injections, predictions made and how they compared, entries, revisions and whether a reason was recorded first), the reasoning in full underneath, and the reported result beside the true one. Two CSV files can be downloaded, one row per notebook and one row per injection. The tab also has a rubric for the reasoning record and a worked key for each hidden situation. The files are read in the page and go nowhere.
 
 In brief: generate assignment codes on the [Instructor](https://johncourie.github.io/method-bench/#instructor) tab, hand one to each student, and ask for the printed report and the notebook file. Load a student's notebook on the Setup tab to see exactly what they saw.
 

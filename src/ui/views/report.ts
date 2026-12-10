@@ -9,11 +9,16 @@ import { fixed, h, sig } from "../dom.ts";
 import { methodSummary } from "./instrument.ts";
 import { calibrationFor, summarise, totalsList } from "./quant.ts";
 import { quantify } from "../../lab/analysis.ts";
+import { reasoningSummary, reasoningTable, revisionTable, stamp } from "./reasoning.ts";
 import { validationRows } from "./validation.ts";
 
 /** Short fingerprint of the notebook. The same notebook file always gives the same value. */
 export function fingerprint(app: App): string {
-  const text = app.exportSession();
+  return fingerprintOf(app.exportSession());
+}
+
+/** Fingerprint of a notebook's saved text. */
+export function fingerprintOf(text: string): string {
   return [hashString(text), hashString(`${text}#2`)].map((n) => n.toString(16).padStart(8, "0")).join("-").toUpperCase();
 }
 
@@ -83,6 +88,7 @@ export function reportView(app: App): HTMLElement {
             ["Instrument", app.lab.instrument.name],
             ["Notebook fingerprint", fingerprint(app)],
             ["Injections, instrument time, solvent", `${ledger.injections}; ${(ledger.minutes / 60).toFixed(1)} h; ${ledger.solventMl.toFixed(0)} mL`],
+            ["Prediction before each injection", s.requirePrediction ? "required by this notebook" : "not required"],
             ["Debrief opened", s.debriefAt === null ? "no" : `yes, after ${s.debriefAt} injection(s)`],
           ].map(([a, b]) => h("tr", {}, h("th", { scope: "row" }, a), h("td", { class: "l", style: "text-align:left;white-space:normal" }, b)))),
         ),
@@ -132,8 +138,16 @@ export function reportView(app: App): HTMLElement {
     h(
       "section",
       { class: "panel" },
+      h("h2", {}, "Reasoning"),
+      h("p", { class: "muted" }, reasoningSummary(app.lab)),
+      reasoningTable(app, app.lab) ?? h("p", { class: "muted" }, "No predictions or notebook entries have been written."),
+      revisionTable(app.lab),
+    ),
+    h(
+      "section",
+      { class: "panel" },
       h("h2", {}, "Run log"),
-      h("div", { class: "scroll" }, h("table", {}, h("thead", {}, h("tr", {}, h("th", { scope: "col" }, "Run"), h("th", { scope: "col", class: "l" }, "Sample"), h("th", { scope: "col", class: "l" }, "Method"))), h("tbody", {}, s.runs.map((r) => h("tr", {}, h("th", { scope: "row" }, String(r.id)), h("td", { class: "l", style: "white-space:normal" }, describeSpec(r.spec, app.catalog.solutes)), h("td", { class: "l", style: "white-space:normal" }, methodSummary(app, r.method))))))),
+      h("div", { class: "scroll" }, h("table", {}, h("thead", {}, h("tr", {}, h("th", { scope: "col" }, "Run"), h("th", { scope: "col", class: "l" }, "Injected"), h("th", { scope: "col", class: "l" }, "Sample"), h("th", { scope: "col", class: "l" }, "Method"))), h("tbody", {}, s.runs.map((r) => h("tr", {}, h("th", { scope: "row" }, String(r.id)), h("td", { class: "l" }, stamp(r.at)), h("td", { class: "l", style: "white-space:normal" }, describeSpec(r.spec, app.catalog.solutes)), h("td", { class: "l", style: "white-space:normal" }, methodSummary(app, r.method))))))),
     ),
   );
 }

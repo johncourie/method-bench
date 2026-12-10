@@ -2,6 +2,7 @@
 // tables and charts work before (and without) it.
 
 import type * as Three from "three";
+import { categorical, luminance, rampFor } from "../palette.ts";
 
 export type ThreeModule = typeof Three;
 
@@ -41,16 +42,18 @@ export function drawText(c: HTMLCanvasElement, lines: string[], opts: { bg: stri
   lines.forEach((t, i) => g.fillText(t, x, ((i + 0.5) * c.height) / lines.length, c.width * 0.9));
 }
 
-/** Colour-blind-safe categorical colours (after Okabe and Ito), dark enough to read on a light page. */
-export const CATEGORICAL = ["#0072b2", "#d55e00", "#009e73", "#cc79a7", "#8f6b00", "#56b4e9", "#7a3fa0", "#5b5b5b"];
+/** Whether the page is showing its dark theme, judged from the page colour itself. */
+export function darkTheme(): boolean {
+  const page = token("--page", "#f4f5f7");
+  return /^#[0-9a-f]{6}$/i.test(page) && luminance(page) < 0.2;
+}
 
-/** A perceptually ordered ramp from dark blue-violet through green to amber, for 0..1. */
+/** Categorical trace colours for the theme now showing. */
+export function categoricalNow(): readonly string[] {
+  return categorical(darkTheme());
+}
+
+/** A point on the ordered ramp, 0..1, for the theme now showing. */
 export function ramp(t: number): string {
-  const stops: Array<[number, number, number]> = [[68, 1, 84], [59, 82, 139], [33, 145, 140], [94, 201, 98], [224, 170, 30]];
-  const x = Math.min(1, Math.max(0, t)) * (stops.length - 1);
-  const i = Math.min(stops.length - 2, Math.floor(x));
-  const f = x - i;
-  const [a, b] = [stops[i]!, stops[i + 1]!];
-  const ch = (k: 0 | 1 | 2): number => Math.round(a[k] + (b[k] - a[k]) * f);
-  return `rgb(${ch(0)}, ${ch(1)}, ${ch(2)})`;
+  return rampFor(t, darkTheme());
 }

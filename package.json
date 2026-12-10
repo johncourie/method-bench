@@ -1,6 +1,6 @@
 {
   "name": "method-bench",
-  "version": "0.9.0",
+  "version": "0.10.0",
   "private": true,
   "type": "module",
   "description": "Open reversed-phase LC method-development simulator for teaching: scouting, selectivity, system suitability, calibration, and validation on published retention data",

@@ -7,6 +7,7 @@ import { peakPurity, PURITY_LIMIT, SPECTRUM_GRID } from "../../lab/analysis.ts";
 import { describeSpec } from "../../lab/samples.ts";
 import type { Executed } from "../../lab/session.ts";
 import type { StressAgent } from "../../lab/types.ts";
+import { entryBlock, predictionBlock } from "./reasoning.ts";
 import type { App } from "../app.ts";
 import { Chart, type Series } from "../chart.ts";
 import { field, fixed, h, numberInput, select, sig } from "../dom.ts";
@@ -200,7 +201,8 @@ function samplePanel(app: App): HTMLElement {
     ),
     h("div", { style: "margin-top:8px" }, body),
     h("p", { class: "muted", style: "margin-top:8px" }, describeSpec(app.specFromDraft(), app.catalog.solutes)),
-    h("div", { class: "row" }, h("button", { type: "button", class: "primary", id: "inject", onClick: () => { app.inject(); app.refresh(); } }, d.replicates > 1 ? `Inject ${d.replicates} times` : "Inject")),
+    predictionBlock(app),
+    h("div", { class: "row", style: "margin-top:10px" }, h("button", { type: "button", class: "primary", id: "inject", onClick: () => { app.inject(); app.refresh(); } }, d.replicates > 1 ? `Inject ${d.replicates} times` : "Inject")),
     app.message ? h("p", { class: `note ${app.message.kind === "bad" ? "bad" : ""}`, style: "margin-top:8px" }, app.message.text) : null,
   );
 }
@@ -298,7 +300,8 @@ function resultPanel(app: App): HTMLElement {
     ),
     h("p", { class: "muted" }, "Rs is resolution from the previous peak. Heights and widths are measured on the recorded signal. In a gradient run the plate number is an apparent value and does not describe the column. Name a peak once and the name is carried to the nearest peak at that retention time in every run of the same method."),
     spectrumPanel(app, ex),
-    h("h3", {}, "Notebook"),
+    entryBlock(app, ex),
+    h("h3", { style: "margin-top:14px" }, "Notebook"),
     h("div", { class: "scroll", style: "max-height:320px;overflow-y:auto" }, h("table", {}, h("thead", {}, h("tr", {}, h("th", { scope: "col" }, "Run"), h("th", { scope: "col", class: "l" }, "Sample"), h("th", { scope: "col", class: "l" }, "Method"), h("th", { scope: "col" }, h("span", { class: "sr" }, "Actions")))), h("tbody", {}, runRows))),
   );
 }

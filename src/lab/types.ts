@@ -34,6 +34,8 @@ export interface Variant {
   stress?: { agent: StressAgent; hours: number; tempC: number };
   /** Multiplier on listed analytes (for example an under-strength product). */
   scale?: Record<string, number>;
+  /** Worked key, shown to the instructor only: what a sound investigation does and what it finds. */
+  key: string[];
 }
 
 export interface CaseDef {
@@ -95,6 +97,35 @@ export interface PeakLabel {
   soluteId: string;
 }
 
+/** A guess the notebook can compare with the run once the peaks involved are named. */
+export type PredictionCheck =
+  | { kind: "tR"; soluteId: string; min: number }
+  | { kind: "rs"; a: string; b: string; value: number }
+  | { kind: "order"; first: string; second: string };
+
+/**
+ * The student's reasoning about one injection. The prediction is fixed when the
+ * injection is made. The rest is written afterwards and can be revised.
+ */
+export interface Reasoning {
+  /** What the student expected to see, and why, written before injecting. */
+  prediction: string;
+  check: PredictionCheck | null;
+  /** What the chromatogram showed. */
+  observation: string;
+  /** What the student takes it to mean. */
+  interpretation: string;
+  /** Whether the method is changed or kept after this run. */
+  decision: "" | "change" | "retain";
+  reason: string;
+  /** What this result does not establish. */
+  unsupported: string;
+  /** The student's account of a prediction that missed. */
+  miss: string;
+  /** When the after-run fields were last edited, ISO 8601, or null. */
+  editedAt: string | null;
+}
+
 export interface RunRecord {
   id: number;
   method: Method;
@@ -102,6 +133,9 @@ export interface RunRecord {
   diluentPhi: number;
   labels: PeakLabel[];
   note: string;
+  /** When the injection was made, ISO 8601. Null in notebooks made before version 2. */
+  at: string | null;
+  reasoning: Reasoning;
 }
 
 /** How the student chose to process the data. Part of the notebook, so a report can be reproduced from the file. */
@@ -119,7 +153,12 @@ export interface AnalysisSettings {
 }
 
 export interface Session {
-  version: 1;
+  /**
+   * Notebook format. Version 2 added the time of each injection and the reasoning record.
+   * A version 1 notebook stays version 1, and is saved in its original form, until an
+   * injection or a reasoning entry is added to it.
+   */
+  version: 1 | 2;
   caseId: string;
   /** Assignment code. Fixes the unknown and all noise. */
   seed: string;
@@ -130,4 +169,6 @@ export interface Session {
   debriefAt: number | null;
   student: string;
   analysis: AnalysisSettings;
+  /** When true, an injection is refused until a prediction has been written for it. */
+  requirePrediction: boolean;
 }

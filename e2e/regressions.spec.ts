@@ -99,7 +99,7 @@ test("the resolution map passes the accessibility scan in the dark theme and the
     await page.locator("#prog-t-1").press("Tab");
     await page.getByLabel("Run time, min").fill(String(Number(tg) + 10));
     await page.getByRole("button", { name: "Inject", exact: true }).click();
-    await expect(page.getByRole("heading", { name: new RegExp(`run ${tg === "20" ? 1 : 2}`) })).toBeVisible();
+    await expect(page.getByRole("heading", { name: `Chromatogram, run ${tg === "20" ? 1 : 2}` })).toBeVisible();
     await page.evaluate(() => {
       const app = (window as unknown as { methodBench: any }).methodBench;
       const ex = app.lab.run(app.selectedRun);
