@@ -150,7 +150,13 @@ export class App {
     };
     document.addEventListener("pointerup", release, true);
     document.addEventListener("pointercancel", release, true);
-    window.addEventListener("resize", () => this.refresh());
+    // A press that opens the context menu, or one that ends outside the window, may never report
+    // its release. Without these the page would wait for a release that is not coming.
+    document.addEventListener("contextmenu", release, true);
+    window.addEventListener("blur", release);
+    // Charts and drawings follow their own size. A change of window size needs only the height of
+    // the top bar; redrawing the page would discard whatever is half typed in a field.
+    window.addEventListener("resize", () => this.fitTopBar());
     window.addEventListener("hashchange", () => {
       // An address with no view named is the front door.
       const t = (location.hash.slice(1) || "setup") as TabId;
@@ -242,7 +248,8 @@ export class App {
     const d = this.sample;
     const stress = d.stressOn ? { stress: { ...d.stress } } : {};
     if (d.kind === "blank") return { kind: "blank" };
-    if (d.kind === "standard") return { kind: "standard", levels: { ...d.levels }, prep: d.prep, ...stress };
+    // A compound left at zero is not in the vial, so it is not written down: the same standard is then the same record however it was dialled in.
+    if (d.kind === "standard") return { kind: "standard", levels: Object.fromEntries(Object.entries(d.levels).filter(([, v]) => v > 0)), prep: d.prep, ...stress };
     const spike = Object.fromEntries(Object.entries(d.spike).filter(([, v]) => v > 0));
     return { kind: "unknown", prep: d.prep, mg: d.mg, ml: d.ml, dilution: d.dilution, ...(Object.keys(spike).length ? { spike } : {}), ...stress };
   }
@@ -348,6 +355,12 @@ export class App {
     }, 0);
   }
 
+  /** The Bench rail hangs under the top bar, whatever height that bar has at this width. */
+  private fitTopBar(): void {
+    const bar = document.querySelector<HTMLElement>(".top");
+    if (bar) document.documentElement.style.setProperty("--top-h", `${getComputedStyle(bar).position === "sticky" ? bar.offsetHeight : 0}px`);
+  }
+
   /** Redraw now. */
   render(): void {
     this.pending = false;
@@ -439,9 +452,7 @@ export class App {
     const live = document.getElementById("live");
     const text = this.message?.text ?? "";
     if (live && live.textContent !== text) live.textContent = text;
-    // The Bench rail hangs under the top bar, whatever height that bar has at this width.
-    const bar = document.querySelector<HTMLElement>(".top");
-    if (bar) document.documentElement.style.setProperty("--top-h", `${getComputedStyle(bar).position === "sticky" ? bar.offsetHeight : 0}px`);
+    this.fitTopBar();
     const rail = main.querySelector(".rail-scroll");
     if (rail) rail.scrollTop = railScroll;
     if (active) document.getElementById(active)?.focus({ preventScroll: true });

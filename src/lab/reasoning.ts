@@ -4,6 +4,7 @@
 // integrator found on the trace and the names the student gave them.
 
 import type { Method } from "../engine/types.ts";
+import { sameSpec } from "./samples.ts";
 import type { Executed, Lab } from "./session.ts";
 import { methodKey } from "./session.ts";
 import type { Conclusion, PredictionCheck, Reasoning, RunRecord, Session, Variable } from "./types.ts";
@@ -40,7 +41,7 @@ export function variablesChanged(a: RunRecord, b: RunRecord): Variable[] {
   if (m.pH !== n.pH || (m.buffer ?? "") !== (n.buffer ?? "") || m.modifier !== n.modifier) out.push("solvent");
   if (m.columnId !== n.columnId) out.push("column");
   if (JSON.stringify(m.detector) !== JSON.stringify(n.detector)) out.push("detector");
-  if (m.injUl !== n.injUl || a.diluentPhi !== b.diluentPhi || JSON.stringify(a.spec) !== JSON.stringify(b.spec)) out.push("sample");
+  if (m.injUl !== n.injUl || a.diluentPhi !== b.diluentPhi || !sameSpec(a.spec, b.spec)) out.push("sample");
   return out;
 }
 

@@ -3,7 +3,7 @@
 // Nothing here can see the engine's true parameters.
 
 import type { GradientPoint } from "./types.ts";
-import { lssProgramTime, migrate } from "./gradient.ts";
+import { lssProgramTime, migrate, programPhi } from "./gradient.ts";
 
 export interface Observation {
   program: readonly GradientPoint[];
@@ -34,6 +34,12 @@ export function predictLss(lnkw: number, S: number, program: readonly GradientPo
  */
 export function fitLss(obs: readonly Observation[]): LssFit | null {
   if (obs.length < 2) return null;
+  // The fit is only meaningful when the runs put the peak at different compositions and the
+  // peak is retained. Replicate runs, or a peak that leaves with the column volume, end here
+  // before any fitting is done.
+  const phis = obs.map((o) => programPhi(o.program, o.tR - o.tD - o.t0));
+  if (Math.max(...phis) - Math.min(...phis) < 0.01) return null;
+  if (obs.some((o) => o.tR <= o.t0 * 1.02)) return null;
   let lnkw = 4;
   let S = 8;
   // Start from the best point of a coarse grid: the surface has a long curved valley.
@@ -88,13 +94,9 @@ export function fitLss(obs: readonly Observation[]): LssFit | null {
     }
   }
   const r = residuals(obs, lnkw, S);
-  // The fit is only meaningful when the runs put the peak at different compositions and the
-  // result is a physically possible retention model. Replicate runs, a peak that leaves before
-  // the gradient reaches it in every run, or a badly wrong column volume all fail here.
-  const phis = obs.map((o) => elutionPhi(o));
-  if (Math.max(...phis) - Math.min(...phis) < 0.01) return null;
+  // The result must be a physically possible retention model. A peak that leaves before the
+  // gradient reaches it in every run, or a badly wrong column volume, fails here.
   if (!(S > 1 && S < 45 && lnkw > -3 && lnkw < 16)) return null;
-  if (obs.some((o) => o.tR <= o.t0 * 1.02)) return null;
   return { lnkw, S, rmse: Math.sqrt(r.reduce((s, v) => s + v * v, 0) / r.length), n: obs.length };
 }
 
@@ -117,17 +119,4 @@ export function predictBand(lnkw: number, S: number, plates: number, program: re
 /** Resolution of adjacent Gaussian peaks from retention times and standard deviations (equal to 1.18 dt / sum of half-height widths). */
 export function resolutionOf(a: { tR: number; sigma: number }, b: { tR: number; sigma: number }): number {
   return Math.abs(b.tR - a.tR) / (2 * (a.sigma + b.sigma));
-}
-
-/** Composition at the column outlet at the moment the peak eluted. */
-function elutionPhi(o: Observation): number {
-  const tau = o.tR - o.tD - o.t0;
-  const first = o.program[0]!;
-  if (tau <= first.t) return first.phi;
-  for (let i = 1; i < o.program.length; i++) {
-    const a = o.program[i - 1]!;
-    const b = o.program[i]!;
-    if (tau <= b.t) return b.t === a.t ? b.phi : a.phi + ((b.phi - a.phi) * (tau - a.t)) / (b.t - a.t);
-  }
-  return o.program[o.program.length - 1]!.phi;
 }

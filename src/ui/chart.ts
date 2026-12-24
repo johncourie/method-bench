@@ -39,7 +39,8 @@ export interface ChartSpec {
 
 const DASHES: number[][] = [[], [6, 3], [2, 3], [8, 3, 2, 3], [1, 2]];
 
-function niceTicks(lo: number, hi: number, target: number): number[] {
+/** Round tick values covering lo to hi, about `target` of them. */
+export function niceTicks(lo: number, hi: number, target: number): number[] {
   const span = hi - lo;
   if (!(span > 0)) return [lo];
   const raw = span / target;
@@ -87,7 +88,18 @@ export class Chart {
     this.el.className = "chart";
     this.el.append(this.canvas, bar);
 
-    new ResizeObserver(() => this.draw()).observe(this.canvas);
+    // A chart is made afresh at every redraw of the page. Once its canvas has been on the page and
+    // has left it, it is not coming back, and the observer lets go of it.
+    let shown = false;
+    const sized = new ResizeObserver(() => {
+      if (this.canvas.isConnected) shown = true;
+      else if (shown) {
+        sized.disconnect();
+        return;
+      }
+      this.draw();
+    });
+    sized.observe(this.canvas);
     this.canvas.addEventListener("pointerdown", (e) => {
       const x = this.toData(e.offsetX);
       this.drag = { x0: x, x1: x };
@@ -377,7 +389,8 @@ export class Chart {
       const s = spec.series[0];
       if (s && !s.points && s.x.length > 1) {
         const step = (s.x[s.x.length - 1]! - s.x[0]!) / (s.x.length - 1);
-        const i = Math.min(s.x.length - 1, Math.max(0, Math.round((this.cursor - s.x[0]!) / step)));
+        // A series with no extent in x has no sample to look up.
+        const i = step > 0 ? Math.min(s.x.length - 1, Math.max(0, Math.round((this.cursor - s.x[0]!) / step))) : 0;
         this.readout.textContent = `${spec.xLabel.split(",")[0]} ${this.cursor.toFixed(3)}   ${spec.yLabel.split(",")[0]} ${s.y[i]!.toPrecision(4)}`;
       }
     } else if (this.view) {

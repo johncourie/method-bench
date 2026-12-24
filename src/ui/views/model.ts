@@ -3,7 +3,7 @@
 import { fitLss, predictBand, resolutionOf, type LssFit, type Observation } from "../../engine/fit.ts";
 import type { GradientPoint } from "../../engine/types.ts";
 import { describeSpec } from "../../lab/samples.ts";
-import { methodKey } from "../../lab/session.ts";
+import { draftKey, methodKey } from "../../lab/session.ts";
 import type { App } from "../app.ts";
 import { field, fixed, h, numberInput } from "../dom.ts";
 import { estimatedColumnVolumeMl, methodSummary } from "./instrument.ts";
@@ -93,7 +93,9 @@ export function modelView(app: App): HTMLElement {
 
   // Prediction for the method currently in the editor, and the matching real run if one exists.
   const pred = predictFor(fits, app.fitPlates, m.program, t0, tD, m.runTimeMin);
-  const actual = [...runs].reverse().find((r) => methodKey(r.method) === methodKey(m) && !app.fitRuns.has(r.id));
+  // The editor's method is changed in place, so its key is worked out now, not remembered.
+  const editorKey = draftKey(m);
+  const actual = [...runs].reverse().find((r) => methodKey(r.method) === editorKey && !app.fitRuns.has(r.id));
   const actualEx = actual ? app.lab.execute(actual) : undefined;
   const predRows = pred.map((b, i) => {
     const obs = actualEx ? app.lab.peakOf(actualEx, b.soluteId) : undefined;

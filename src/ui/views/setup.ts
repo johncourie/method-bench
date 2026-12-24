@@ -238,6 +238,9 @@ export function setupView(app: App): HTMLElement {
         app.message = { kind: "bad", text: e instanceof Error ? e.message : String(e) };
         app.refresh();
       }
+    }, () => {
+      app.message = { kind: "bad", text: "The browser could not read that file." };
+      app.refresh();
     });
   });
   const notebookFile = h(

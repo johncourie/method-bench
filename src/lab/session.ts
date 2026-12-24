@@ -5,10 +5,12 @@
 import type { Column, Instrument, Method, RunResult, Solute } from "../engine/types.ts";
 import { deadVolumeMl } from "../engine/efficiency.ts";
 import { integrate, type Integration, type IntegrationParams, type Peak } from "../engine/integrate.ts";
-import { simulateRun, spectrumAt, type RunInput } from "../engine/simulate.ts";
-import { REEQUILIBRATION_CV } from "../engine/tunables.ts";
+import { methodFaults, simulateRun, spectraAt, type RunInput } from "../engine/simulate.ts";
+import { METHOD_LIMITS, REEQUILIBRATION_CV } from "../engine/tunables.ts";
 import { emptyConclusion, emptyReasoning, REASONING_MAX, VARIABLES } from "./reasoning.ts";
 import { toSample, vialContents } from "./samples.ts";
+
+export { METHOD_LIMITS };
 import type { AnalysisSettings, CaseDef, Conclusion, Investigation, PredictionCheck, Reasoning, RunRecord, SampleSpec, Session, SpecDraft, Variable } from "./types.ts";
 
 export interface Catalog {
@@ -43,22 +45,40 @@ export function newSession(c: CaseDef, seed: string, instrumentId: string): Sess
   return { version: 2, caseId: c.id, seed, instrumentId, runs: [], nextId: 1, debriefAt: null, student: "", analysis: defaultAnalysis(c), requirePrediction: false, investigations: [], conclusion: emptyConclusion() };
 }
 
+function keyOf(m: Method): string {
+  return JSON.stringify([m.columnId, m.modifier, m.pH, m.buffer ?? "", m.tempC, m.flowMlMin, m.program, m.runTimeMin, m.detector]);
+}
+
 const keyCache = new WeakMap<Method, string>();
-/** Two methods are the same separation when everything but the injection volume matches. */
+/**
+ * Two methods are the same separation when everything but the injection volume matches.
+ * The key is remembered for each method object, so this is for methods held in the notebook,
+ * which are copies made at injection and never edited. For a method that is edited in place
+ * (the one in the editor), use `draftKey`.
+ */
 export function methodKey(m: Method): string {
   let k = keyCache.get(m);
   if (k === undefined) {
-    k = JSON.stringify([m.columnId, m.modifier, m.pH, m.buffer ?? "", m.tempC, m.flowMlMin, m.program, m.runTimeMin, m.detector]);
+    k = keyOf(m);
     keyCache.set(m, k);
   }
   return k;
+}
+
+/** The key of a method that may be edited in place. Worked out afresh on every call. */
+export function draftKey(m: Method): string {
+  return keyOf(m);
 }
 
 /** Retention-time window used to carry a peak name between runs of the same method. */
 export const ID_WINDOW = 0.025;
 
 export class Lab {
-  private cache = new Map<number, { result: RunResult; integration: Integration }>();
+  // The trace of a run depends only on its record. The integration also depends on the
+  // student's integration settings, so the two are kept apart: changing a threshold
+  // integrates the traces again and simulates nothing.
+  private results = new Map<number, RunResult>();
+  private integrations = new Map<number, Integration>();
 
   constructor(
     readonly catalog: Catalog,
@@ -110,7 +130,8 @@ export class Lab {
     this.session.runs.push(record);
     this.session.nextId += 1;
     this.session.version = 2;
-    this.cache.set(record.id, { result, integration: integrate(result.time, result.signal, this.integrationFor(record)) });
+    this.results.set(record.id, result);
+    this.integrations.set(record.id, integrate(result.time, result.signal, this.integrationFor(record)));
     return record;
   }
 
@@ -122,17 +143,22 @@ export class Lab {
   }
 
   execute(r: RunRecord): Executed {
-    let hit = this.cache.get(r.id);
-    if (!hit) {
-      const result = simulateRun(this.runInput(r));
-      hit = { result, integration: integrate(result.time, result.signal, this.integrationFor(r)) };
-      this.cache.set(r.id, hit);
+    let result = this.results.get(r.id);
+    if (!result) {
+      result = simulateRun(this.runInput(r));
+      this.results.set(r.id, result);
     }
-    return { record: r, ...hit, names: this.namesFor(r, hit.integration.peaks) };
+    let integration = this.integrations.get(r.id);
+    if (!integration) {
+      integration = integrate(result.time, result.signal, this.integrationFor(r));
+      this.integrations.set(r.id, integration);
+    }
+    return { record: r, result, integration, names: this.namesFor(r, integration.peaks) };
   }
 
+  /** Call after the integration settings change. The traces are kept. */
   reintegrate(): void {
-    this.cache.clear();
+    this.integrations.clear();
   }
 
   run(id: number): Executed | undefined {
@@ -166,13 +192,17 @@ export class Lab {
     return names;
   }
 
-  /** Assign or clear the name of the peak at tR in one run. Only that peak's own label is replaced. */
+  /**
+   * Assign or clear the name of the peak at tR in one run. Only that peak's own label is replaced:
+   * one that names it, by the same retention window names are carried with. A label whose peak is
+   * not integrated at present (the threshold was raised) is left for when the peak comes back.
+   */
   label(runId: number, tR: number, soluteId: string): void {
     const r = this.session.runs.find((x) => x.id === runId);
     if (!r) return;
     const peaks = this.execute(r).integration.peaks;
     const target = nearestPeak(peaks, tR);
-    r.labels = r.labels.filter((l) => nearestPeak(peaks, l.tR) !== target);
+    r.labels = r.labels.filter((l) => !target || nearestPeak(peaks, l.tR) !== target || Math.abs(l.tR - target.tR) / target.tR > ID_WINDOW);
     r.labels.push({ tR: target?.tR ?? tR, soluteId });
   }
 
@@ -232,9 +262,14 @@ export class Lab {
     return hits.length === 1 ? hits[0] : undefined;
   }
 
-  /** Diode-array spectrum at a time in a run, with detector noise. */
+  /** Diode-array spectra at several times in a run, before detector noise. The bands are those of the run's trace. */
+  spectra(r: RunRecord, times: readonly number[], grid: readonly number[]): number[][] {
+    return spectraAt(this.runInput(r), times, grid);
+  }
+
+  /** Diode-array spectrum at one time in a run, before detector noise. */
   spectrum(r: RunRecord, t: number, grid: readonly number[]): number[] {
-    return spectrumAt(this.runInput(r), t, grid);
+    return this.spectra(r, [t], grid)[0]!;
   }
 
   /** Instrument time and solvent consumed so far. */
@@ -340,9 +375,6 @@ function readConclusion(v: unknown): Conclusion {
   return c;
 }
 
-/** Limits on a method, shared by the editor and by notebook loading. */
-export const METHOD_LIMITS = { flow: [0.01, 10], tempC: [5, 100], runTime: [0.1, 240], inj: [0.01, 500], rate: [0.5, 100], nm: [190, 800], mz: [50, 2000], steps: 40 } as const;
-
 function checkMethod(m: unknown, c: CaseDef, catalog: Catalog, what: string): void {
   const L = METHOD_LIMITS;
   if (!isObj(m)) throw new Error(`${what} has no method.`);
@@ -373,7 +405,8 @@ export function loadSession(text: string, catalog: Catalog): Session {
   if (!isObj(raw) || (raw.version !== 1 && raw.version !== 2) || !Array.isArray(raw.runs) || typeof raw.seed !== "string" || typeof raw.caseId !== "string") throw new Error("This file is not a Method Bench notebook.");
   const c = catalog.cases.get(raw.caseId);
   if (!c) throw new Error("This notebook uses a case this version does not have.");
-  if (typeof raw.instrumentId !== "string" || !catalog.instruments.has(raw.instrumentId)) throw new Error("This notebook uses an instrument this version does not have.");
+  const instrument = typeof raw.instrumentId === "string" ? catalog.instruments.get(raw.instrumentId) : undefined;
+  if (typeof raw.instrumentId !== "string" || !instrument) throw new Error("This notebook uses an instrument this version does not have.");
   if (raw.runs.length > 5000) throw new Error("This notebook has too many injections to load.");
   const version = raw.version;
   const investigations: Investigation[] = [];
@@ -390,6 +423,11 @@ export function loadSession(text: string, catalog: Catalog): Session {
     if (!isObj(r) || !isNum(r.id, 1, 1e7) || !Number.isInteger(r.id) || seen.has(r.id)) throw new Error(`${what} has no valid run number.`);
     seen.add(r.id);
     checkMethod(r.method, c, catalog, what);
+    // What `inject` refuses is refused here too, so a file edited by hand cannot hold a run that will not compute.
+    const method = r.method as unknown as Method;
+    if ((method.runTimeMin * 60 * method.detector.rateHz) / 1e6 > 1) throw new Error(`${what} would record more than a million data points.`);
+    const faults = methodFaults(method, instrument, catalog.columns.get(method.columnId)!);
+    if (faults.length > 0) throw new Error(`${what} has a method that cannot run. ${faults.join(" ")}`);
     if (!isNum(r.diluentPhi, 0, 1)) throw new Error(`${what} has a bad diluent.`);
     const spec = r.spec;
     if (!isObj(spec)) throw new Error(`${what} has no sample.`);
@@ -408,7 +446,7 @@ export function loadSession(text: string, catalog: Catalog): Session {
     const at = version === 2 ? (r.at as string | null) : null;
     const reasoning = version === 2 ? checkReasoning(r.reasoning, catalog, what) : emptyReasoning();
     const investigation = version === 2 && isNum(r.investigation, 1, 1e6) && investigations.some((x) => x.id === r.investigation) ? r.investigation : null;
-    runs.push({ id: r.id, method: r.method as unknown as Method, spec: spec as unknown as SampleSpec, diluentPhi: r.diluentPhi, labels, note: typeof r.note === "string" ? r.note : "", at, investigation, reasoning });
+    runs.push({ id: r.id, method, spec: spec as unknown as SampleSpec, diluentPhi: r.diluentPhi, labels, note: typeof r.note === "string" ? r.note : "", at, investigation, reasoning });
   }
   const d = defaultAnalysis(c);
   const a = isObj(raw.analysis) ? raw.analysis : {};

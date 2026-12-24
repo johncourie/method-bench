@@ -45,7 +45,9 @@ export function validationRows(app: App, soluteId: string): Array<{ item: string
     if (m.detector.kind === "uv") {
       const pur = peakPurity(app.lab, sample, p);
       parts.push(Number.isNaN(pur.match) ? "peak too small for a spectral purity check" : `spectral match across the peak ${fixed(pur.match, 1)} of 1000`);
-      if (pur.match < PURITY_LIMIT) spec = "fail";
+      // A check that could not be made is a gap in the evidence, not evidence of a pure peak.
+      if (Number.isNaN(pur.match)) spec = spec === "fail" ? "fail" : "gap";
+      else if (pur.match < PURITY_LIMIT) spec = "fail";
     }
   }
   // A stressed solution counts only if the analyte peak is still found in it and separated from what formed.

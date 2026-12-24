@@ -110,3 +110,10 @@ export const PH_SD_UNBUFFERED = 0.12;
 export function buffers(b: Buffer, pH: number): boolean {
   return b.ranges.some(([lo, hi]) => pH >= lo - 1e-9 && pH <= hi + 1e-9);
 }
+
+/**
+ * Limits on a method: what the instrument's controls accept. Shared by the hardware check
+ * in the engine, the method editor and notebook loading, so the three cannot drift apart.
+ * Typical ranges of an analytical liquid chromatograph; not taken from any one instrument.
+ */
+export const METHOD_LIMITS = { flow: [0.01, 10], tempC: [5, 100], runTime: [0.1, 240], inj: [0.01, 500], rate: [0.5, 100], nm: [190, 800], mz: [50, 2000], steps: 40 } as const;

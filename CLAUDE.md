@@ -13,7 +13,7 @@ The people using it are mostly users of analytical data, not future chromatograp
 
 What the review asked for, in one line: students predict, are wrong for a real reason, explain the miss and revise, and the record of that reasoning is what gets marked.
 
-The order of work is in `context/roadmap.md` (private). A paper on the tool is planned; see "Private context and the paper" below.
+The order of work is in `context/first round/roadmap.md` (private). A paper on the tool is planned; see "Private context and the paper" below.
 
 ## Rules that do not bend
 
@@ -57,9 +57,9 @@ See the table in `README.md`. Decisions and their reasons: `docs/DECISIONS.md`, 
 
 ## Private context and the paper
 
-`context/` is git-ignored and stays that way. It holds the reviewer's reports and posters, the roadmap, the mapping from activities to HRB 653 weeks, and the paper log.
+`context/` is git-ignored and stays that way. Its working files are in `context/first round/`: the reviewer's reports and posters, the roadmap, the mapping from activities to HRB 653 weeks (`hrb653-mapping.md`), and the paper log.
 
 - Nothing in `context/` is committed, and the reports are not quoted in the public repository. The reviewer, Dr. Bhodi (Michael) Tims, PhD, may be named, and the two NIST green tea posters (Tims, Sander and Sharpless) may be digitised into the data set with a provenance record like any other source.
-- `context/paper-log.md` is append-only with dated entries. At the end of any session that changes the tool, add what changed, why, which piece of feedback or evidence drove it, and any figure worth citing later (test tolerances, fit errors, sizes, counts). Record teaching decisions and their reasons as they are made; they are the hardest thing to reconstruct afterwards.
+- `context/first round/paper-log.md` is append-only with dated entries. At the end of any session that changes the tool, add what changed, why, which piece of feedback or evidence drove it, and any figure worth citing later (test tolerances, fit errors, sizes, counts). Record teaching decisions and their reasons as they are made; they are the hardest thing to reconstruct afterwards.
 - Do not cite a teaching or chromatography source in the log as checked unless it was read. Mark leads as leads.
 - No student notebook is analysed for research before ethics approval is recorded in the log.

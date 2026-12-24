@@ -7,6 +7,7 @@
 import type * as Three from "three";
 import type { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import type { Line2 } from "three/examples/jsm/lines/Line2.js";
+import { niceTicks } from "../chart.ts";
 import { loadThree, textCanvas, token, type ThreeModule } from "./common.ts";
 
 export interface Trace {
@@ -157,14 +158,15 @@ export class Waterfall {
       for (let i = 0; i < tr.signal.length; i++) if (tr.time[i]! >= t0 && tr.time[i]! <= t1 && tr.signal[i]! > m) m = tr.signal[i]!;
       return m;
     };
-    const common = Math.max(...traces.map(peak), 1e-9);
+    const peaks = traces.map(peak);
+    const common = Math.max(...peaks, 1e-9);
     const w = this.el.clientWidth || 800;
     const h = this.el.clientHeight || 400;
     const depth = traces.length > 1 ? (Z * opts.spacing) / (traces.length - 1) : 0;
 
     traces.forEach((tr, k) => {
       // A little headroom, so the tallest peak and its label stay inside the frame.
-      const top = (opts.normalise ? peak(tr) : common) / 0.9;
+      const top = (opts.normalise ? peaks[k]! : common) / 0.9;
       // Keep the lowest and highest sample in each of about 1500 columns, so no spike is lost.
       const pts: number[] = [];
       const cols = 1500;
@@ -244,16 +246,6 @@ export class Waterfall {
   private draw(): void {
     this.renderer.render(this.scene, this.camera);
   }
-}
-
-function niceTicks(lo: number, hi: number, target: number): number[] {
-  const raw = (hi - lo) / target;
-  const mag = Math.pow(10, Math.floor(Math.log10(raw)));
-  const n = raw / mag;
-  const step = (n < 1.5 ? 1 : n < 3.5 ? 2 : n < 7.5 ? 5 : 10) * mag;
-  const out: number[] = [];
-  for (let v = Math.ceil(lo / step) * step; v <= hi + step * 1e-9; v += step) out.push(Math.abs(v) < step * 1e-9 ? 0 : v);
-  return out;
 }
 
 function trim(v: number): string {

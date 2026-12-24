@@ -32,7 +32,7 @@ function markingPanel(app: App): HTMLElement {
   files.addEventListener("change", () => {
     const list = [...(files.files ?? [])];
     if (list.length === 0) return;
-    void Promise.all(list.map((f) => f.text().then((text) => readForMarking(app, f.name, text)))).then((read) => {
+    void Promise.all(list.map((f) => f.text().then((text) => readForMarking(app, f.name, text), (): Marked => ({ file: f.name, lab: null, fingerprint: "", error: "The browser could not read this file." })))).then((read) => {
       const names = new Set(read.map((m) => m.file));
       app.marked = [...app.marked.filter((m) => !names.has(m.file)), ...read].sort((a, b) => a.file.localeCompare(b.file));
       app.message = { kind: "ok", text: `${read.length} notebook file(s) read.` };
@@ -42,8 +42,10 @@ function markingPanel(app: App): HTMLElement {
   const good = app.marked.filter((m): m is Marked & { lab: Lab } => m.lab !== null);
   const bad = app.marked.filter((m) => m.lab === null);
   const head = ["File", "Student", "Code", "Situation", "Fingerprint", "Injections", "First and last injection", "Predictions", "Checked: agreed, differed (explained)", "Observations", "Decisions", "Revisions (with a reason)", "Debrief opened"];
+  // Marking a notebook recomputes its results, so each is marked once and used for both tables.
+  const marks = new Map(good.map((m) => [m, markRow(m.lab)]));
   const rows = good.map((m) => {
-    const r = markRow(m.lab);
+    const r = marks.get(m)!;
     const k = r.counts;
     return h(
       "tr",
@@ -64,7 +66,7 @@ function markingPanel(app: App): HTMLElement {
     );
   });
   const detail = good.map((m) => {
-    const r = markRow(m.lab);
+    const r = marks.get(m)!;
     const c = m.lab.case;
     const variant = c.variants.find((v) => v.id === r.situation);
     return h(

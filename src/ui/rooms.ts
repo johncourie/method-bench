@@ -1,6 +1,7 @@
 // The four rooms of the page, and whether each analysis view has what it needs yet.
 // Readiness is judged from the notebook as the student sees it: runs made and peaks named.
 
+import { standardKey } from "../lab/samples.ts";
 import { methodKey } from "../lab/session.ts";
 import type { App, TabId } from "./app.ts";
 
@@ -73,7 +74,8 @@ export function progress(app: App): Progress {
         namedStandards += 1;
         const level = JSON.stringify(Object.entries(r.spec.levels).filter(([, v]) => v > 0).sort());
         levels.add(level);
-        const same = `${methodKey(r.method)}|${level}|${r.spec.prep}`;
+        // The same vial as Suitability counts it, so the two cannot disagree about what is a replicate.
+        const same = `${methodKey(r.method)}|${standardKey(r.spec)}`;
         repeats.set(same, (repeats.get(same) ?? 0) + 1);
       }
       for (const id of ex.names.values()) named.add(id);

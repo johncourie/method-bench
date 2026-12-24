@@ -67,12 +67,31 @@ function stress(ug: Record<string, number>, c: CaseDef, solutes: ReadonlyMap<str
   return fromMol(degrade(toMol(ug, solutes), c.reactions, s.agent, s.hours, s.tempC), solutes);
 }
 
+/**
+ * What makes two standards the same vial: the same compounds at the same concentrations, in any
+ * order, and the same preparation number. This text also seeds the small error of the preparation,
+ * so it must not change: a notebook would then recompute to different numbers.
+ */
+export function standardKey(spec: { levels: Record<string, number>; prep: number }): string {
+  return `${Object.entries(spec.levels).sort().map(([k, v]) => `${k}:${v}`).join(",")}|${spec.prep}`;
+}
+
+/**
+ * Whether two samples were prepared the same way, as the student sees them: the order compounds
+ * are listed in does not count, and neither does a compound entered at zero.
+ */
+export function sameSpec(a: SampleSpec, b: SampleSpec): boolean {
+  const amounts = (v: Record<string, number> | undefined): unknown => Object.entries(v ?? {}).filter(([, x]) => x > 0).sort();
+  const stress = (s: { agent: string; hours: number; tempC: number } | undefined): unknown => (s ? [s.agent, s.hours, s.tempC] : null);
+  const form = (s: SampleSpec): string => JSON.stringify(s.kind === "blank" ? ["blank"] : s.kind === "standard" ? ["standard", amounts(s.levels), s.prep, stress(s.stress)] : ["unknown", s.prep, s.mg, s.ml, s.dilution, amounts(s.spike), stress(s.stress)]);
+  return form(a) === form(b);
+}
+
 /** Contents of the vial, µg/mL per solute. */
 export function vialContents(c: CaseDef, seed: string, spec: SampleSpec, solutes: ReadonlyMap<string, Solute>): Record<string, number> {
   if (spec.kind === "blank") return {};
   if (spec.kind === "standard") {
-    const key = Object.entries(spec.levels).sort().map(([k, v]) => `${k}:${v}`).join(",");
-    const err = 1 + STANDARD_RSD * makeRng(`${c.id}|${seed}|std|${key}|${spec.prep}`).gauss();
+    const err = 1 + STANDARD_RSD * makeRng(`${c.id}|${seed}|std|${standardKey(spec)}`).gauss();
     const ug: Record<string, number> = {};
     for (const [id, v] of Object.entries(spec.levels)) if (v > 0) ug[id] = v * err;
     return stress(ug, c, solutes, spec.stress);

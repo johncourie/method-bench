@@ -27,6 +27,8 @@ export function estimatedColumnVolumeMl(col: { lengthMm: number; idMm: number })
 }
 
 const clamp = (v: number, lo: number, hi: number): number => Math.min(hi, Math.max(lo, v));
+/** Limits of the settings that are both a field in the form and a knob on the drawing. One table, so the two agree. */
+const SET = { flow: [0.01, 10], inj: [0.1, 100], tempC: [5, 100], nm: [200, 400], mz: [50, 1500] } as const;
 const snap = (v: number, step: number): number => Number((Math.round(v / step) * step).toFixed(6));
 
 type Kid = Parameters<typeof h>[2];
@@ -177,7 +179,7 @@ function rail(app: App): HTMLElement {
     h(
       "div",
       { class: "cols" },
-      field("Flow, mL/min", numberInput(m.flowMlMin, { min: 0.01, max: 10, step: 0.05, onChange: (v) => { m.flowMlMin = v; app.refresh(); } })),
+      field("Flow, mL/min", numberInput(m.flowMlMin, { min: SET.flow[0], max: SET.flow[1], step: 0.05, onChange: (v) => { m.flowMlMin = v; app.refresh(); } })),
       field("Starts at, % B", numberInput(pctOf(first.phi), { min: 0, max: 100, step: 1, onChange: (v) => { setStart(m, v); app.refresh(); } })),
       field("Ends at, % B", numberInput(pctOf(last.phi), { min: 0, max: 100, step: 1, onChange: (v) => { setEnd(m, v); app.refresh(); } })),
       field("Gradient time, min", gradTime, m.program.length === 1 ? "Set a different end to make a gradient." : undefined),
@@ -201,8 +203,8 @@ function rail(app: App): HTMLElement {
   const detPrimary: Kid = h(
     "div",
     { class: "cols" },
-    det.kind === "uv" ? field("Wavelength, nm", numberInput(det.nm, { min: 200, max: 400, step: 1, onChange: (v) => { det.nm = Math.min(400, Math.max(200, v)); app.refresh(); } })) : null,
-    det.kind === "ms" ? field("Selected ion, m/z", numberInput(det.mz, { min: 50, max: 1500, step: 0.1, onChange: (v) => { det.mz = v; app.refresh(); } }), "Window is plus or minus 0.5.") : null,
+    det.kind === "uv" ? field("Wavelength, nm", numberInput(det.nm, { min: SET.nm[0], max: SET.nm[1], step: 1, onChange: (v) => { det.nm = clamp(v, SET.nm[0], SET.nm[1]); app.refresh(); } })) : null,
+    det.kind === "ms" ? field("Selected ion, m/z", numberInput(det.mz, { min: SET.mz[0], max: SET.mz[1], step: 0.1, onChange: (v) => { det.mz = v; app.refresh(); } }), "Window is plus or minus 0.5.") : null,
     det.kind === "ms" ? field("Polarity", select(det.polarity, [{ value: "pos", label: "Positive, [M+H]+" }, { value: "neg", label: "Negative, [M-H]-" }], (v) => { det.polarity = v; app.refresh(); })) : null,
   );
   const detMore: Kid = h(
@@ -253,7 +255,7 @@ function rail(app: App): HTMLElement {
         "div",
         { class: "cols" },
         field("Column", select(m.columnId, columns, (v) => { m.columnId = v; app.refresh(); })),
-        field("Column temperature, °C", numberInput(m.tempC, { min: 5, max: 100, step: 1, onChange: (v) => { m.tempC = v; app.refresh(); } })),
+        field("Column temperature, °C", numberInput(m.tempC, { min: SET.tempC[0], max: SET.tempC[1], step: 1, onChange: (v) => { m.tempC = v; app.refresh(); } })),
       ),
     ),
     group(
@@ -279,7 +281,7 @@ function rail(app: App): HTMLElement {
       h(
         "div",
         { class: "cols" },
-        field("Injection, µL", numberInput(m.injUl, { min: 0.1, max: 100, step: 0.5, onChange: (v) => { m.injUl = v; app.refresh(); } })),
+        field("Injection, µL", numberInput(m.injUl, { min: SET.inj[0], max: SET.inj[1], step: 0.5, onChange: (v) => { m.injUl = v; app.refresh(); } })),
         field("Replicate injections", numberInput(d.replicates, { min: 1, max: 10, step: 1, onChange: (v) => { d.replicates = Math.min(10, Math.max(1, Math.round(v))); app.refresh(); } })),
       ),
     ),
@@ -468,14 +470,10 @@ let benchFailed = false;
 let benchLoading = false;
 /** The newest run already replayed on the drawing, so a redraw does not replay it. */
 let replayed = -1;
+/** The notebook that count belongs to. */
+let replayedIn: unknown = null;
 
-const MODULE_FIELD: Record<ModuleId, { label: string; field: string }> = {
-  pump: { label: "Pump", field: "f-flow-ml-min" },
-  sampler: { label: "Autosampler", field: "f-injection-l" },
-  oven: { label: "Column oven", field: "f-column" },
-  detector: { label: "Detector", field: "f-type" },
-  solvents: { label: "Solvents", field: "f-solvent-a-ph" },
-};
+const MODULE_LABEL: Record<ModuleId, string> = { pump: "Pump", sampler: "Autosampler", oven: "Column oven", detector: "Detector", solvents: "Solvents" };
 
 
 /** What the front panels show for the method and sample now in the editor. */
@@ -517,13 +515,14 @@ function turnKnob(app: App, knob: KnobId, detents: number): void {
   const first = m.program[0]!;
   const last = m.program[m.program.length - 1]!;
   const flat = m.program.every((p) => p.phi === first.phi);
-  if (knob === "flow") m.flowMlMin = snap(clamp(m.flowMlMin + detents * (m.flowMlMin < 1 ? 0.02 : 0.1), 0.02, 10), 0.01);
-  else if (knob === "inj") m.injUl = snap(clamp(m.injUl + detents * 0.5, 0.5, 100), 0.5);
-  else if (knob === "temp") m.tempC = clamp(Math.round(m.tempC + detents), 5, 100);
+  // Snap to the detent first, then hold inside the limits, so the lowest setting is the form's own minimum.
+  if (knob === "flow") m.flowMlMin = clamp(snap(m.flowMlMin + detents * (m.flowMlMin < 1 ? 0.02 : 0.1), 0.01), SET.flow[0], SET.flow[1]);
+  else if (knob === "inj") m.injUl = clamp(snap(m.injUl + detents * 0.5, 0.5), SET.inj[0], SET.inj[1]);
+  else if (knob === "temp") m.tempC = clamp(Math.round(m.tempC + detents), SET.tempC[0], SET.tempC[1]);
   else if (knob === "ph") m.pH = snap(clamp(m.pH + detents * app.lab.case.pH.step, app.lab.case.pH.min, app.lab.case.pH.max), app.lab.case.pH.step);
   else if (knob === "detect") {
-    if (m.detector.kind === "uv") m.detector.nm = clamp(Math.round(m.detector.nm + detents), 200, 400);
-    else m.detector.mz = clamp(Math.round(m.detector.mz + detents), 50, 1500);
+    if (m.detector.kind === "uv") m.detector.nm = clamp(Math.round(m.detector.nm + detents), SET.nm[0], SET.nm[1]);
+    else m.detector.mz = clamp(Math.round(m.detector.mz + detents), SET.mz[0], SET.mz[1]);
   } else if (knob === "bStart") {
     const phi = snap(clamp(first.phi + detents * 0.01, 0, 1), 0.001);
     // An isocratic method stays isocratic: every step follows.
@@ -598,23 +597,28 @@ function chooseModule(app: App, id: ModuleId | null, focusField: boolean): void 
 function benchBlock(app: App): HTMLElement {
   // Short words on the buttons so they sit in one row; the full name is what assistive technology reads.
   const SHORT: Record<ModuleId, string> = { pump: "Pump", sampler: "Autosampler", oven: "Column", detector: "Detector", solvents: "Solvents" };
-  const modules = (Object.keys(MODULE_FIELD) as ModuleId[]).map((id) => {
+  // Another notebook starts as a page visit does: its latest run is not replayed, the one after is.
+  if (replayedIn !== app.lab) {
+    replayedIn = app.lab;
+    replayed = -1;
+  }
+  // A module chosen on the drawing itself opens its settings too. Read before the buttons are made, so they show it.
+  const picked = bench?.focused ?? null;
+  if (app.showBench && picked !== lastFocus) {
+    lastFocus = picked;
+    app.litGroup = picked ? MODULE_GROUP[picked].group : null;
+    if (picked) app.openGroups.add(MODULE_GROUP[picked].group);
+  }
+  const modules = (Object.keys(MODULE_LABEL) as ModuleId[]).map((id) => {
     const el = h("button", { type: "button", "aria-pressed": String(app.litGroup === MODULE_GROUP[id].group), onClick: () => chooseModule(app, id, true) }, SHORT[id]);
     el.id = `goto-${id}`;
-    el.setAttribute("aria-label", MODULE_FIELD[id].label);
+    el.setAttribute("aria-label", MODULE_LABEL[id]);
     return el;
   });
   const whole = h("button", { type: "button", "aria-label": "All: the whole instrument", "aria-pressed": String(app.litGroup === null), onClick: () => chooseModule(app, null, false) }, "All");
   const show = h("button", { type: "button", "aria-expanded": "false", onClick: () => { app.showBench = true; app.refresh(); } }, "Show the instrument drawing");
   const buttons = h("div", { class: "pills", role: "group", "aria-label": "Instrument modules" }, whole, modules, app.showBench ? null : show);
   if (!app.showBench) return buttons;
-  // A module chosen on the drawing itself opens its settings too.
-  const picked = bench?.focused ?? null;
-  if (picked !== lastFocus) {
-    lastFocus = picked;
-    app.litGroup = picked ? MODULE_GROUP[picked].group : null;
-    if (picked) app.openGroups.add(MODULE_GROUP[picked].group);
-  }
   const runs = app.lab.session.runs;
   const last = runs[runs.length - 1];
   const holder = h("div", { class: "bench-holder" });
@@ -651,7 +655,12 @@ function benchBlock(app: App): HTMLElement {
         turn: (k, d) => { turnKnob(app, k, d); return readoutOf(app); },
         press: (id) => { pressButton(app, id); return readoutOf(app); },
         settled: () => app.refresh(),
-      }).then((b) => { bench = b; (window as unknown as { methodBenchDrawing?: Bench }).methodBenchDrawing = b; }, () => { benchFailed = true; }).finally(() => { benchLoading = false; app.refresh(); });
+      }).then((b) => {
+        bench = b;
+        (window as unknown as { methodBenchDrawing?: Bench }).methodBenchDrawing = b;
+        // A module chosen on the drawing itself: open and mark its settings now, not at the next redraw.
+        b.el.addEventListener("framed", () => { if (b.focused !== lastFocus) app.refresh(); });
+      }, () => { benchFailed = true; }).finally(() => { benchLoading = false; app.refresh(); });
     }
   }
   // Hiding the drawing is a small control in its corner, out of the way of the settings.

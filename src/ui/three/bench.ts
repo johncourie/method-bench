@@ -62,6 +62,8 @@ export interface Handlers {
 interface Panel {
   canvas: HTMLCanvasElement;
   texture: Three.CanvasTexture;
+  /** What the panel shows now, so it is painted and sent to the graphics card only when that changes. */
+  shown: string;
 }
 
 interface Knob {
@@ -210,7 +212,7 @@ export class Bench {
       screen.position.set(W / 2 - 1.0, y + 0.45, FRONT);
       this.scene.add(screen);
       this.bodies.set(screen, m.id);
-      this.panels.set(m.id, { canvas, texture });
+      this.panels.set(m.id, { canvas, texture, shown: "" });
       const ky = y + 0.55;
 
       if (m.id === "pump") {
@@ -400,16 +402,21 @@ export class Bench {
 
   private listen(cv: HTMLCanvasElement): void {
     const T = this.T;
-    const cast = (e: { clientX: number; clientY: number }, among: Iterable<Three.Object3D>): Three.Object3D | undefined => {
+    // The instrument is built once, before this is called, so the things that can be hit are fixed.
+    const knobs = [...this.knobs.keys()];
+    const buttons = [...this.buttons.keys()];
+    const bodies = [...this.bodies.keys()];
+    const ray = new T.Raycaster();
+    const point = new T.Vector2();
+    const cast = (e: { clientX: number; clientY: number }, among: Three.Object3D[]): Three.Object3D | undefined => {
       const r = cv.getBoundingClientRect();
-      const ray = new T.Raycaster();
-      ray.setFromCamera(new T.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1), this.camera);
-      return ray.intersectObjects([...among], false)[0]?.object;
+      ray.setFromCamera(point.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1), this.camera);
+      return ray.intersectObjects(among, false)[0]?.object;
     };
     let down: { x: number; y: number; knob: Knob | null; carried: number; moved: boolean } | null = null;
 
     cv.addEventListener("pointerdown", (e) => {
-      const hit = cast(e, this.knobs.keys());
+      const hit = cast(e, knobs);
       down = { x: e.clientX, y: e.clientY, knob: hit ? this.knobs.get(hit)! : null, carried: 0, moved: false };
       if (down.knob) cv.setPointerCapture(e.pointerId);
     });
@@ -425,9 +432,9 @@ export class Bench {
         }
         return;
       }
-      const k = cast(e, this.knobs.keys());
-      const b = k ? undefined : cast(e, this.buttons.keys());
-      const m = k || b ? undefined : cast(e, this.bodies.keys());
+      const k = cast(e, knobs);
+      const b = k ? undefined : cast(e, buttons);
+      const m = k || b ? undefined : cast(e, bodies);
       cv.style.cursor = k ? "ew-resize" : b || m ? "pointer" : "default";
       cv.title = k ? `${this.knobs.get(k)!.title}: drag sideways or scroll to change` : b ? this.buttons.get(b)!.title : m && !this.focus ? "Select to look closer" : "";
     });
@@ -440,13 +447,13 @@ export class Bench {
         return;
       }
       if (Math.hypot(e.clientX - d.x, e.clientY - d.y) > 6) return;
-      const b = cast(e, this.buttons.keys());
+      const b = cast(e, buttons);
       if (b) {
         this.update(this.handlers.press(this.buttons.get(b)!.id));
         this.handlers.settled();
         return;
       }
-      const m = cast(e, this.bodies.keys());
+      const m = cast(e, bodies);
       this.frame(m ? this.bodies.get(m)! : null);
     });
     cv.addEventListener("pointercancel", () => { down = null; });
@@ -454,7 +461,7 @@ export class Bench {
     cv.addEventListener(
       "wheel",
       (e) => {
-        const hit = cast(e, this.knobs.keys());
+        const hit = cast(e, knobs);
         if (!hit) return; // let the page scroll
         e.preventDefault();
         this.update(this.handlers.turn(this.knobs.get(hit)!.id, e.deltaY < 0 ? 1 : -1));
@@ -573,7 +580,9 @@ export class Bench {
     const p = f?.pressure ?? r.pressure;
     const set = (id: ModuleId, lines: string[], colour = fg): void => {
       const panel = this.panels.get(id);
-      if (!panel) return;
+      const text = `${colour}\n${lines.join("\n")}`;
+      if (!panel || panel.shown === text) return;
+      panel.shown = text;
       drawText(panel.canvas, lines, { bg, fg: colour });
       panel.texture.needsUpdate = true;
     };
