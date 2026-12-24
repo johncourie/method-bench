@@ -114,7 +114,7 @@ Every chart and drawing has a table or form carrying the same information. All c
 
 ## Run it locally
 
-Needs Node 22.18 or later.
+Use Node 24: it is the version in `.nvmrc`, and the one the tests and the published site are built with. Node 22.18 or later is accepted, and was the tested version until 2026-12-23.
 
 ```sh
 npm install

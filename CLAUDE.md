@@ -51,6 +51,8 @@ The order of work is in `context/first round/roadmap.md` (private). A paper on t
 
 `npm run typecheck`, `npm run test:run`, `npm run build`, `npm run e2e`. Data: `node tools/fit-catechins.ts && node tools/fit-cannabinoid-ph.ts && node tools/build-data.ts`. Quick look at where things elute: `node tools/peek.ts`.
 
+Node 24 is the version to use. `.nvmrc` says so, and the workflow reads it, so that file is the one place to change it. `package.json` still accepts 22.18 or later, but nothing tests below 24. Actions in `.github/workflows/` are kept on releases that run on Node 24.
+
 ## Where things are
 
 See the table in `README.md`. Decisions and their reasons: `docs/DECISIONS.md`, append-only.
