@@ -98,7 +98,11 @@ test("the bench: few levers showing, the chromatogram in sight of them, the mach
   // The plot area is inset from the canvas; try across a small span around the expected place.
   for (const dx of [0, -6, 6, -12, 12, -18, 18, 24, 30, 36]) {
     await page.mouse.click(box.x + 48 + (box.width - 60) * x + dx, box.y + box.height / 2);
-    if ((await page.locator("tr.selected").count()) > 0) break;
+    // The viewed run's row in the notebook table is marked selected too, so ask the page which peak is chosen,
+    // once it has had the moment it takes to act on the click. The inset depends on the width of the axis labels,
+    // which differs between systems, so the first place tried is not always on the peak.
+    await page.waitForTimeout(100);
+    if (await page.evaluate(() => (window as unknown as { methodBench: any }).methodBench.selectedPeak !== null)) break;
   }
   await expect(page.getByRole("heading", { name: /Peak \d+: UV spectrum and purity/ })).toBeVisible();
 
