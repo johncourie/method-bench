@@ -58,6 +58,8 @@ export function fitLine(points: readonly CalPoint[], weighting: Weighting = "non
   }
   if (sxx === 0) return null;
   const slope = sxy / sxx;
+  // A flat line cannot be read backwards from response to concentration.
+  if (slope === 0 || !Number.isFinite(slope)) return null;
   const intercept = yBar - slope * xBar;
   let ssr = 0;
   const residuals: number[] = [];
@@ -83,11 +85,12 @@ export function fitLine(points: readonly CalPoint[], weighting: Weighting = "non
   };
 }
 
+const T95 = [12.706, 4.303, 3.182, 2.776, 2.571, 2.447, 2.365, 2.306, 2.262, 2.228, 2.201, 2.179, 2.16, 2.145, 2.131, 2.12, 2.11, 2.101, 2.093, 2.086];
+
 /** Two-sided Student t quantile for 95% confidence. */
 export function t95(df: number): number {
-  const table = [12.706, 4.303, 3.182, 2.776, 2.571, 2.447, 2.365, 2.306, 2.262, 2.228, 2.201, 2.179, 2.16, 2.145, 2.131, 2.12, 2.11, 2.101, 2.093, 2.086];
   if (df < 1) return NaN;
-  if (df <= 20) return table[df - 1]!;
+  if (df <= 20) return T95[df - 1]!;
   // Cornish-Fisher expansion about the normal quantile for larger df.
   const z = 1.959964;
   return z + (z ** 3 + z) / (4 * df) + (5 * z ** 5 + 16 * z ** 3 + 3 * z) / (96 * df * df);

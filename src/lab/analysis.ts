@@ -6,6 +6,7 @@ import { fitLine, interpolate, limitsFromCalibration, mean, rsdPct, type CalFit,
 import type { Peak } from "../engine/integrate.ts";
 import { makeRng } from "../engine/rng.ts";
 import type { Method } from "../engine/types.ts";
+import { standardKey } from "./samples.ts";
 import { methodKey, type Executed, type Lab } from "./session.ts";
 import type { RunRecord } from "./types.ts";
 
@@ -150,7 +151,7 @@ export function suitability(lab: Lab, method: Method, soluteId: string): Suitabi
     const r = ex.record;
     if (!isPlainStandard(r) || r.method.injUl !== method.injUl) continue;
     if (!lab.peakOf(ex, soluteId)) continue;
-    const key = JSON.stringify([r.spec.levels, r.spec.prep]);
+    const key = standardKey(r.spec);
     groups.set(key, [...(groups.get(key) ?? []), ex]);
   }
   const best = [...groups.values()].sort((a, b) => b.length - a.length)[0];
@@ -212,7 +213,7 @@ export function peakPurity(lab: Lab, ex: Executed, peak: Peak): { match: number;
   const times = [peak.tR - 1.82 * half, peak.tR - half, peak.tR, peak.tR + half, peak.tR + 1.82 * half].map((t) => Math.min(peak.tEnd, Math.max(peak.tStart, t)));
   const rng = makeRng(`purity|${ex.record.id}|${peak.n}`);
   const noise = lab.instrument.uvNoiseMau * 2;
-  const spectra = times.map((t) => lab.spectrum(ex.record, t, SPECTRUM_GRID).map((v) => v + noise * rng.gauss()));
+  const spectra = lab.spectra(ex.record, times, SPECTRUM_GRID).map((s) => s.map((v) => v + noise * rng.gauss()));
   const apex = spectra[2]!;
   const usable = [0, 1, 3, 4].filter((i) => Math.max(...spectra[i]!) >= PURITY_MIN_SIGNAL * noise);
   return { match: usable.length ? Math.min(...usable.map((i) => spectralMatch(spectra[i]!, apex))) : NaN, spectra, times, used: usable.length };

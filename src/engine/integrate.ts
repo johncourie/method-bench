@@ -54,17 +54,18 @@ export interface Integration {
   baseline: Float64Array;
 }
 
-function median(a: number[]): number {
-  if (a.length === 0) return 0;
-  const s = [...a].sort((x, y) => x - y);
+/** Median. Sorts the array it is given, in place. */
+function median(s: Float64Array): number {
+  if (s.length === 0) return 0;
+  s.sort();
   const m = s.length >> 1;
   return s.length % 2 ? s[m]! : (s[m - 1]! + s[m]!) / 2;
 }
 
 /** Robust noise standard deviation from second differences (insensitive to drift and to peaks). */
 export function noiseSd(y: ArrayLike<number>): number {
-  const d: number[] = [];
-  for (let i = 2; i < y.length; i++) d.push(Math.abs(y[i]! - 2 * y[i - 1]! + y[i - 2]!));
+  const d = new Float64Array(Math.max(0, y.length - 2));
+  for (let i = 2; i < y.length; i++) d[i - 2] = Math.abs(y[i]! - 2 * y[i - 1]! + y[i - 2]!);
   // Second difference of white noise has variance 6 sigma^2; MAD to sd is 1.4826.
   return (1.4826 * median(d)) / Math.sqrt(6);
 }
@@ -125,22 +126,22 @@ export function integrate(time: ArrayLike<number>, signal: ArrayLike<number>, pa
   // Opening never rises above the trace, so on noise it rides the local minima.
   // Lift it by the median gap so it runs through the middle of the noise band.
   const coarse = opening(ys, openHalf);
-  const gaps: number[] = [];
-  for (let i = 0; i < n; i += 2) gaps.push(ys[i]! - coarse[i]!);
+  const gaps = new Float64Array((n + 1) >> 1);
+  for (let i = 0; i < n; i += 2) gaps[i >> 1] = ys[i]! - coarse[i]!;
   const lift = median(gaps);
   for (let i = 0; i < n; i++) coarse[i]! += lift;
   // Baseline noise as the data system sees it: spread of the trace about the coarse
   // baseline, by a robust estimate that ignores the peaks. Includes slow wander.
   const dev = (src: ArrayLike<number>): number => {
-    const d: number[] = [];
-    for (let i = 0; i < n; i += 2) d.push(Math.abs(src[i]! - coarse[i]!));
+    const d = new Float64Array((n + 1) >> 1);
+    for (let i = 0; i < n; i += 2) d[i >> 1] = Math.abs(src[i]! - coarse[i]!);
     return 1.4826 * median(d);
   };
   const sdRaw = Math.max(dev(signal), noiseSd(signal));
   const sdSmooth = Math.max(dev(ys), 1e-12);
   const noisePp = 6 * sdRaw;
   const thr = 4 * sdSmooth;
-  const iStart = Math.min(n - 1, Math.max(0, Math.ceil(params.tStart / dt)));
+  const iStart = Math.min(n - 1, Math.max(0, Math.ceil((params.tStart - time[0]!) / dt)));
 
   // Cores: runs of points standing clearly above the coarse baseline.
   const cores: Array<[number, number]> = [];
@@ -307,7 +308,10 @@ function measure(time: ArrayLike<number>, signal: ArrayLike<number>, baseline: F
   }
   const height = y[apex]!;
   const den = y[apex - 1]! - 2 * height + y[apex + 1]!;
-  const shift = den === 0 ? 0 : (0.5 * (y[apex - 1]! - y[apex + 1]!)) / den;
+  // The parabola through the three points has a maximum only when it curves downwards, and that
+  // maximum lies within half a point of a true local maximum. At the cut end of a truncated peak
+  // the highest point is not a local maximum, and the apex is then left on that point.
+  const shift = den < 0 ? Math.min(0.5, Math.max(-0.5, (0.5 * (y[apex - 1]! - y[apex + 1]!)) / den)) : 0;
   const tApex = apex + shift;
   // Variance added by two passes of a (2h + 1)-point moving average, in points squared.
   const kernelVar = (2 * ((2 * h + 1) ** 2 - 1)) / 12;
@@ -317,6 +321,6 @@ function measure(time: ArrayLike<number>, signal: ArrayLike<number>, baseline: F
   // For a Gaussian, width at fraction f of height is sigma * sqrt(-8 ln f): 5.545 at half height, 23.97 at 5%.
   const w50 = half ? corrected(half.right - half.left, 5.545) * dt : NaN;
   const w05 = foot ? corrected(foot.right - foot.left, 23.97) * dt : NaN;
-  const front05 = foot ? ((tApex - foot.left) * (foot ? corrected(foot.right - foot.left, 23.97) / (foot.right - foot.left) : 1)) * dt : NaN;
+  const front05 = foot ? ((tApex - foot.left) * (corrected(foot.right - foot.left, 23.97) / (foot.right - foot.left))) * dt : NaN;
   return { tR: time[lo]! + tApex * dt, height, w50, w05, front05 };
 }

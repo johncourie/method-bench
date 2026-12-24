@@ -33,11 +33,14 @@ export interface ChartSpec {
   /** Start with this x window instead of the full range. */
   xWindow?: [number, number];
   yFloorZero?: boolean;
+  /** Called with the x value when the plot is clicked without dragging. */
+  onPick?: (x: number) => void;
 }
 
 const DASHES: number[][] = [[], [6, 3], [2, 3], [8, 3, 2, 3], [1, 2]];
 
-function niceTicks(lo: number, hi: number, target: number): number[] {
+/** Round tick values covering lo to hi, about `target` of them. */
+export function niceTicks(lo: number, hi: number, target: number): number[] {
   const span = hi - lo;
   if (!(span > 0)) return [lo];
   const raw = span / target;
@@ -85,7 +88,18 @@ export class Chart {
     this.el.className = "chart";
     this.el.append(this.canvas, bar);
 
-    new ResizeObserver(() => this.draw()).observe(this.canvas);
+    // A chart is made afresh at every redraw of the page. Once its canvas has been on the page and
+    // has left it, it is not coming back, and the observer lets go of it.
+    let shown = false;
+    const sized = new ResizeObserver(() => {
+      if (this.canvas.isConnected) shown = true;
+      else if (shown) {
+        sized.disconnect();
+        return;
+      }
+      this.draw();
+    });
+    sized.observe(this.canvas);
     this.canvas.addEventListener("pointerdown", (e) => {
       const x = this.toData(e.offsetX);
       this.drag = { x0: x, x1: x };
@@ -102,7 +116,10 @@ export class Chart {
       this.drag = null;
       if (d && Math.abs(d.x1 - d.x0) > (this.currentView()[1] - this.currentView()[0]) * 0.02) {
         this.zoomTo([Math.min(d.x0, d.x1), Math.max(d.x0, d.x1)]);
-      } else this.draw();
+      } else {
+        this.draw();
+        if (d) this.spec?.onPick?.(d.x0);
+      }
     });
     this.canvas.addEventListener("pointerleave", () => {
       this.cursor = null;
@@ -324,18 +341,40 @@ export class Chart {
     ctx.fillStyle = ink;
     ctx.textAlign = "center";
     ctx.textBaseline = "bottom";
-    let lastRight = -Infinity;
-    let lastTop = Infinity;
+    // Each label takes the first free place: over its peak, then higher, then to the right.
+    // A label that had to move keeps a thin line back to its peak.
+    const placed: Array<{ l: number; r: number; t: number; b: number }> = [];
+    const free = (l: number, r: number, t: number): boolean => l >= plot.l - 2 && r <= plot.l + plot.w + 2 && t - 11 >= plot.t - 2 && !placed.some((q) => l < q.r + 3 && r > q.l - 3 && t - 11 < q.b && t > q.t);
     for (const m of [...(spec.markers ?? [])].sort((a, b) => a.x - b.x)) {
       if (m.x < x0 || m.x > x1) continue;
       const w = ctx.measureText(m.text).width;
       const cx = px(m.x);
-      let top = Math.max(plot.t + 12, py(m.y) - 4);
-      if (cx - w / 2 < lastRight + 3 && Math.abs(top - lastTop) < 13) top = Math.max(plot.t + 12, lastTop - 13);
-      ctx.fillText(m.text, cx, top);
-      lastRight = cx + w / 2;
-      lastTop = top;
+      const apex = Math.max(plot.t + 12, py(m.y) - 4);
+      let at: { x: number; y: number } | null = null;
+      for (const dx of [0, w / 2 + 8, w + 14, -(w / 2 + 8), 1.5 * w + 20]) {
+        for (let k = 0; k < 5 && !at; k++) {
+          const y = apex - 13 * k;
+          if (free(cx + dx - w / 2, cx + dx + w / 2, y)) at = { x: cx + dx, y };
+        }
+        if (at) break;
+      }
+      at ??= { x: cx, y: apex };
+      if (at.x !== cx || at.y !== apex) {
+        ctx.save();
+        ctx.strokeStyle = col("--ink-muted");
+        ctx.globalAlpha = 0.6;
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(cx, apex + 2);
+        ctx.lineTo(at.x, at.y + 2);
+        ctx.stroke();
+        ctx.restore();
+      }
+      ctx.fillText(m.text, at.x, at.y);
+      placed.push({ l: at.x - w / 2, r: at.x + w / 2, t: at.y - 11, b: at.y });
     }
+    // Where the labels of the chart drawn last ended up. For tests.
+    if (placed.length) (window as unknown as { methodBenchLabels?: unknown }).methodBenchLabels = placed;
 
     if (this.drag) {
       ctx.fillStyle = col("--band");
@@ -350,7 +389,8 @@ export class Chart {
       const s = spec.series[0];
       if (s && !s.points && s.x.length > 1) {
         const step = (s.x[s.x.length - 1]! - s.x[0]!) / (s.x.length - 1);
-        const i = Math.min(s.x.length - 1, Math.max(0, Math.round((this.cursor - s.x[0]!) / step)));
+        // A series with no extent in x has no sample to look up.
+        const i = step > 0 ? Math.min(s.x.length - 1, Math.max(0, Math.round((this.cursor - s.x[0]!) / step))) : 0;
         this.readout.textContent = `${spec.xLabel.split(",")[0]} ${this.cursor.toFixed(3)}   ${spec.yLabel.split(",")[0]} ${s.y[i]!.toPrecision(4)}`;
       }
     } else if (this.view) {

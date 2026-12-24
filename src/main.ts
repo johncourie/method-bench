@@ -11,7 +11,7 @@ import { reportView } from "./ui/views/report.ts";
 import { setupView } from "./ui/views/setup.ts";
 import { validationView } from "./ui/views/validation.ts";
 
-const VERSION = "0.9.0";
+const VERSION = "0.10.0";
 
 const app = new App(catalog, VERSION);
 app.register("setup", setupView);
@@ -42,11 +42,11 @@ if (wanted && SAMPLES.some((s) => s.id === wanted)) {
 const fromHash = location.hash.slice(1) as TabId;
 if (TABS.some((t) => t.id === fromHash)) app.tab = fromHash;
 
-// Theme: follow the system unless the viewer chose one.
+// Theme: daylight unless the viewer chose dark.
 const themeButton = document.getElementById("theme");
 const applyTheme = (t: string | null): void => {
-  if (t) document.documentElement.setAttribute("data-theme", t);
-  const dark = t ? t === "dark" : window.matchMedia("(prefers-color-scheme: dark)").matches;
+  const dark = t === "dark";
+  document.documentElement.setAttribute("data-theme", dark ? "dark" : "light");
   if (themeButton) {
     themeButton.textContent = dark ? "Light theme" : "Dark theme";
     themeButton.setAttribute("aria-pressed", String(dark));
@@ -60,7 +60,7 @@ try {
 }
 applyTheme(stored);
 themeButton?.addEventListener("click", () => {
-  const dark = document.documentElement.getAttribute("data-theme") === "dark" || (!document.documentElement.hasAttribute("data-theme") && window.matchMedia("(prefers-color-scheme: dark)").matches);
+  const dark = document.documentElement.getAttribute("data-theme") === "dark";
   const next = dark ? "light" : "dark";
   applyTheme(next);
   try {

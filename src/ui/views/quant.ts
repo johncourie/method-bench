@@ -3,18 +3,42 @@ import { calibrate, quantify, recoveries, type Calibration, type SampleResult } 
 import type { App } from "../app.ts";
 import { Chart } from "../chart.ts";
 import { field, fixed, h, select, sig } from "../dom.ts";
+import { methodKey } from "../../lab/session.ts";
+import { provisionalRange } from "../../lab/spec.ts";
+import type { LimitStatus, MarkerPurpose } from "../../lab/types.ts";
+import { chips, term } from "../glossary.ts";
 import { methodSummary } from "./instrument.ts";
 
 export function refMethodPicker(app: App): HTMLElement {
   const runs = app.lab.session.runs;
   const chosen = app.analysis.refRun;
   const latest = runs[runs.length - 1]?.id ?? 0;
-  const options = [{ value: "latest", label: `Latest run (run ${latest})` }, ...runs.map((r) => ({ value: String(r.id), label: `Run ${r.id}: ${methodSummary(app, r.method)}`.slice(0, 90) }))];
-  return field(
-    "Reference method: the method of",
-    select(chosen === null || !runs.some((r) => r.id === chosen) ? "latest" : String(chosen), options, (v) => { app.analysis.refRun = v === "latest" ? null : Number(v); app.analysisChanged(); }),
-    "Every run made with exactly this method is used.",
+  // One entry for each different method, named by its first run, with how many runs used it.
+  const groups = new Map<string, { first: number; ids: number[] }>();
+  for (const r of runs) {
+    const k = methodKey(r.method);
+    const g = groups.get(k);
+    if (g) g.ids.push(r.id);
+    else groups.set(k, { first: r.id, ids: [r.id] });
+  }
+  const chosenRun = chosen === null ? undefined : runs.find((r) => r.id === chosen);
+  const options = [
+    { value: "latest", label: `The method of the latest run (run ${latest})` },
+    ...[...groups.values()].map((g) => ({ value: String(g.first), label: `${g.ids.length === 1 ? `Run ${g.first}` : `Runs ${g.first} to ${g.ids[g.ids.length - 1]} (${g.ids.length} runs)`}: ${methodSummary(app, runs.find((r) => r.id === g.first)!.method)}` })),
+  ];
+  const f = field(
+    "Reference method",
+    select(chosenRun ? String(groups.get(methodKey(chosenRun.method))!.first) : "latest", options, (v) => { app.analysis.refRun = v === "latest" ? null : Number(v); app.analysisChanged(); }),
+    "Results are worked out from every run made with exactly this method.",
   );
+  f.style.gridColumn = "1 / -1";
+  return f;
+}
+
+/** Which analyte the page is about. Shared by Quantitation and by Suitability and validation. */
+export function analytePicker(app: App): HTMLElement {
+  const c = app.lab.case;
+  return field("Analyte", select(app.analysis.solute, c.analytes.map((id) => ({ value: id, label: app.catalog.solutes.get(id)?.name ?? id })), (v) => { app.analysis.solute = v; app.analysisChanged(); }));
 }
 
 export function calibrationFor(app: App, soluteId: string): Calibration | null {
@@ -119,12 +143,13 @@ export function quantView(app: App): HTMLElement {
       "section",
       { class: "panel" },
       h("h1", {}, "Quantitation"),
+      chips(["calibration", "weighting", "ql", "recovery", "spike", "claim"]),
       h("p", { class: "muted" }, methodSummary(app, m)),
       h(
         "div",
         { class: "cols" },
         refMethodPicker(app),
-        field("Analyte", select(app.analysis.solute, c.analytes.map((id) => ({ value: id, label: app.catalog.solutes.get(id)?.name ?? id })), (v) => { app.analysis.solute = v; app.analysisChanged(); })),
+        analytePicker(app),
         field("Response", select(app.analysis.response, [{ value: "area", label: "Peak area" }, { value: "height", label: "Peak height" }], (v) => { app.analysis.response = v; app.analysisChanged(); })),
         field("Weighting", select(app.analysis.weighting, [{ value: "none", label: "None" }, { value: "1/x", label: "1/x" }, { value: "1/x2", label: "1/x squared" }], (v) => { app.analysis.weighting = v; app.analysisChanged(); })),
       ),
@@ -185,6 +210,7 @@ export function quantView(app: App): HTMLElement {
             : null,
         )
       : null,
+    fit ? specPanel(app) : null,
     h(
       "section",
       { class: "panel" },
@@ -192,5 +218,55 @@ export function quantView(app: App): HTMLElement {
       h("div", { class: "scroll" }, h("table", {}, h("thead", {}, h("tr", {}, ["Analyte", "Mean content, mg/g", "Preparations", "RSD, %"].map((x) => h("th", { scope: "col" }, x)))), h("tbody", {}, all.map((a) => h("tr", {}, h("th", { scope: "row" }, app.catalog.solutes.get(a.id)?.name ?? a.id), h("td", {}, a.s ? sig(a.s.mean, 4) : "not determined"), h("td", {}, a.s ? String(a.s.n) : ""), h("td", {}, a.s && Number.isFinite(a.s.rsd) ? fixed(a.s.rsd, 1) : "")))))),
       h("ul", { style: "margin-top:8px" }, totalsList(app, byId)),
     ),
+  );
+}
+
+export const PURPOSES: ReadonlyArray<{ value: MarkerPurpose; label: string }> = [
+  { value: "", label: "Not decided" },
+  { value: "content", label: "Content: to check the label claim" },
+  { value: "identity", label: "Identity: to help show what the material is" },
+  { value: "substitution", label: "Substitution: to catch a wrong or added material" },
+  { value: "activity", label: "Activity: thought to matter for the effect" },
+];
+export const STATUSES: ReadonlyArray<{ value: LimitStatus; label: string }> = [
+  { value: "", label: "Not decided" },
+  { value: "measured", label: "A measured value only" },
+  { value: "provisional", label: "A provisional target for development" },
+  { value: "candidate", label: "Evidence that could support a specification later" },
+  { value: "none", label: "No defensible limit yet" },
+];
+
+/** A range proposed from the student's own results, with the reasons it is or is not defensible. */
+export function specPanel(app: App): HTMLElement | null {
+  const m = app.refMethod();
+  const id = app.analysis.solute;
+  const cal = calibrationFor(app, id);
+  if (!m || !cal) return null;
+  const draft = app.analysis.specs[id] ?? { tolerancePct: 15, purpose: "" as MarkerPurpose, status: "" as LimitStatus, basis: "" };
+  const r = provisionalRange(app.lab, m, id, cal, app.analysis.response, draft.tolerancePct);
+  const set = (patch: Parameters<typeof app.lab.specify>[1], redraw = true): void => {
+    app.lab.specify(id, patch);
+    app.persist();
+    if (redraw) app.refresh();
+  };
+  const basis = h("textarea", { rows: 2, value: draft.basis, id: "spec-basis", placeholder: "For example: one lot, three preparations, not corrected for recovery. A range from one lot says nothing about how lots vary." });
+  basis.addEventListener("change", () => set({ basis: basis.value }, false));
+  return h(
+    "section",
+    { class: "panel", id: "spec" },
+    h("h2", {}, `Provisional specification: ${app.catalog.solutes.get(id)?.name ?? id}`),
+    h("p", { class: "muted" }, "Propose a range for this compound from your own results, and say what it rests on. A ", term("spec", "provisional specification"), " is where a conversation with a laboratory or a supplier starts."),
+    h(
+      "div",
+      { class: "cols" },
+      field("Tolerance around your mean", select(String(draft.tolerancePct), ["10", "15", "20"].map((x) => ({ value: x, label: `plus or minus ${x}%` })), (v) => set({ tolerancePct: Number(v) }))),
+      field("What this compound is measured for", select(draft.purpose, PURPOSES, (v) => set({ purpose: v }))),
+      field("How far this number has got", select(draft.status, STATUSES, (v) => set({ status: v }))),
+    ),
+    h("div", { class: "chips", style: "margin-top:6px" }, term("markerIdentity"), term("markerSubstitution"), term("markerActivity")),
+    r.reasons.length
+      ? h("div", { class: "note warn", id: "spec-result", style: "margin-top:10px" }, h("p", {}, h("strong", {}, "Not defensible yet. "), "A range worked out now would look more certain than it is."), h("ul", {}, r.reasons.map((x) => h("li", {}, x))))
+      : h("p", { class: "note", id: "spec-result", style: "margin-top:10px" }, `Mean of ${r.preparations} preparations ${sig(r.mean, 4)} mg/g (RSD ${fixed(r.rsd, 1)}%). Provisional range at plus or minus ${draft.tolerancePct}%: ${sig(r.lo, 4)} to ${sig(r.hi, 4)} mg/g. The peak is resolved and well above the noise in every run used, and every result lies inside the calibrated range.`),
+    h("div", { style: "margin-top:8px" }, field("What this range rests on, and what it leaves out", basis)),
   );
 }

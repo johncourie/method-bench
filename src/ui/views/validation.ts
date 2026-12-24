@@ -4,7 +4,8 @@ import { methodKey } from "../../lab/session.ts";
 import type { App } from "../app.ts";
 import { field, fixed, h, numberInput, sig } from "../dom.ts";
 import { methodSummary } from "./instrument.ts";
-import { calibrationFor, refMethodPicker } from "./quant.ts";
+import { analytePicker, calibrationFor, refMethodPicker } from "./quant.ts";
+import { chips } from "../glossary.ts";
 
 const verdict = (ok: boolean): HTMLElement => (ok ? h("span", { class: "pass" }, "meets") : h("span", { class: "fail" }, "fails"));
 
@@ -44,7 +45,9 @@ export function validationRows(app: App, soluteId: string): Array<{ item: string
     if (m.detector.kind === "uv") {
       const pur = peakPurity(app.lab, sample, p);
       parts.push(Number.isNaN(pur.match) ? "peak too small for a spectral purity check" : `spectral match across the peak ${fixed(pur.match, 1)} of 1000`);
-      if (pur.match < PURITY_LIMIT) spec = "fail";
+      // A check that could not be made is a gap in the evidence, not evidence of a pure peak.
+      if (Number.isNaN(pur.match)) spec = spec === "fail" ? "fail" : "gap";
+      else if (pur.match < PURITY_LIMIT) spec = "fail";
     }
   }
   // A stressed solution counts only if the analyte peak is still found in it and separated from what formed.
@@ -155,7 +158,7 @@ export function validationView(app: App): HTMLElement {
   return h(
     "div",
     { style: "display:grid;gap:16px" },
-    h("section", { class: "panel" }, h("h1", {}, "Suitability and validation"), h("p", { class: "muted" }, methodSummary(app, m)), h("div", { class: "cols" }, refMethodPicker(app))),
+    h("section", { class: "panel" }, h("h1", {}, "Suitability and validation"), h("p", { class: "muted" }, methodSummary(app, m)), h("div", { class: "cols" }, refMethodPicker(app), analytePicker(app)), h("p", { class: "muted", style: "margin-top:8px" }, "The validation evidence below is for the analyte chosen here. The suitability table covers every analyte."), chips(["suitability", "ich", "rs", "plates", "symmetry", "replicate"])),
     h(
       "section",
       { class: "panel" },

@@ -7,8 +7,8 @@ import { migrate, programPhi } from "./gradient.ts";
 import { mobilePhaseAbsorbance } from "./mobilephase.ts";
 import { emg } from "./peakshape.ts";
 import { dLnKdPhi, retentionFactor, type KContext } from "./retention.ts";
-import { makeRng } from "./rng.ts";
-import { BUFFERS, buffers, FLOW_RSD, INJECTION_RSD, PH_SD_BUFFERED, PH_SD_UNBUFFERED, MS_BACKGROUND, MS_COUNTS_PER_PMOL, MS_SATURATION_CPS, MS_SOURCE_RSD, MS_WINDOW_DA, OVEN_SD_C, SATURATION_MG_150x46, SOLVENT_FRONT_MAU_MIN_PER_UL, UV_FLICKER_RATIO, UV_FLICKER_TAU_MIN } from "./tunables.ts";
+import { makeRng, type Rng } from "./rng.ts";
+import { BUFFERS, buffers, type Buffer, FLOW_RSD, INJECTION_RSD, METHOD_LIMITS, PH_SD_BUFFERED, PH_SD_UNBUFFERED, MS_BACKGROUND, MS_COUNTS_PER_PMOL, MS_SATURATION_CPS, MS_SOURCE_RSD, MS_WINDOW_DA, OVEN_SD_C, SATURATION_MG_150x46, SOLVENT_FRONT_MAU_MIN_PER_UL, UV_FLICKER_RATIO, UV_FLICKER_TAU_MIN } from "./tunables.ts";
 
 /** Molar absorptivity of a solute at a wavelength, L mol^-1 cm^-1. */
 export function epsilonAt(s: Solute, nm: number): number {
@@ -44,17 +44,18 @@ interface Band extends TruePeak {
 /** Validate a method against the hardware. Returns messages; an empty list means it can run. */
 export function methodFaults(method: Method, instrument: Instrument, column: Column): string[] {
   const faults: string[] = [];
+  const L = METHOD_LIMITS;
   const within = (v: number, lo: number, hi: number): boolean => Number.isFinite(v) && v >= lo && v <= hi;
   if (method.program.length === 0) faults.push("The gradient table is empty.");
-  if (method.program.length > 40) faults.push("The gradient table can hold up to 40 steps.");
+  if (method.program.length > L.steps) faults.push(`The gradient table can hold up to ${L.steps} steps.`);
   if (method.program.some((p, i) => i > 0 && p.t < method.program[i - 1]!.t)) faults.push("Gradient times must increase down the table.");
   if (method.program.some((p) => !within(p.t, 0, 1e4))) faults.push("Gradient times must be zero or more.");
   if (method.program.some((p) => !within(p.phi, 0, 1))) faults.push("%B must lie between 0 and 100.");
-  if (!within(method.flowMlMin, 0.01, 10)) faults.push("Flow rate must lie between 0.01 and 10 mL/min.");
-  if (!within(method.runTimeMin, 0.1, 240)) faults.push("Run time must lie between 0.1 and 240 min.");
-  if (!within(method.injUl, 0.01, 500)) faults.push("Injection volume must lie between 0.01 and 500 \u00b5L.");
-  if (!within(method.tempC, 5, 100)) faults.push("Column temperature must lie between 5 and 100 \u00b0C.");
-  if (!within(method.detector.rateHz, 0.5, 100)) faults.push("Data rate must lie between 0.5 and 100 Hz.");
+  if (!within(method.flowMlMin, L.flow[0], L.flow[1])) faults.push(`Flow rate must lie between ${L.flow[0]} and ${L.flow[1]} mL/min.`);
+  if (!within(method.runTimeMin, L.runTime[0], L.runTime[1])) faults.push(`Run time must lie between ${L.runTime[0]} and ${L.runTime[1]} min.`);
+  if (!within(method.injUl, L.inj[0], L.inj[1])) faults.push(`Injection volume must lie between ${L.inj[0]} and ${L.inj[1]} \u00b5L.`);
+  if (!within(method.tempC, L.tempC[0], L.tempC[1])) faults.push(`Column temperature must lie between ${L.tempC[0]} and ${L.tempC[1]} \u00b0C.`);
+  if (!within(method.detector.rateHz, L.rate[0], L.rate[1])) faults.push(`Data rate must lie between ${L.rate[0]} and ${L.rate[1]} Hz.`);
   const buffer = method.buffer ? BUFFERS[method.buffer] : undefined;
   if (method.buffer && !buffer) faults.push("Unknown buffer.");
   if (buffer && !buffer.volatile && method.detector.kind === "ms") faults.push(`${buffer.name} is not volatile and must not go to a mass detector. Choose a volatile buffer or the UV detector.`);
@@ -63,12 +64,7 @@ export function methodFaults(method: Method, instrument: Instrument, column: Col
   let pMax = 0;
   for (const p of method.program) pMax = Math.max(pMax, pressureBar(column, method.flowMlMin, method.modifier, p.phi, method.tempC));
   // Viscosity peaks at intermediate composition, so sample the whole programme range too.
-  const phis = method.program.map((p) => p.phi);
-  const lo = Math.min(...phis);
-  const hi = Math.max(...phis);
-  for (let i = 0; i <= 20; i++) {
-    pMax = Math.max(pMax, pressureBar(column, method.flowMlMin, method.modifier, lo + ((hi - lo) * i) / 20, method.tempC));
-  }
+  pMax = Math.max(pMax, maxPressure(method, column));
   if (pMax > pLimit) {
     faults.push(`Pressure would reach ${pMax.toFixed(0)} bar. The limit for this pump and column is ${pLimit.toFixed(0)} bar.`);
   }
@@ -79,7 +75,7 @@ export function methodFaults(method: Method, instrument: Instrument, column: Col
   return faults;
 }
 
-/** Highest pressure along the programme, bar. */
+/** Highest pressure over the composition range of the programme, sampled at 21 points, bar. */
 export function maxPressure(method: Method, column: Column): number {
   const phis = method.program.map((p) => p.phi);
   const lo = Math.min(...phis);
@@ -158,12 +154,14 @@ export function computeBands(input: RunInput, injFactor = 1): Band[] {
   return bands;
 }
 
-/** Simulate one injection. */
-export function simulateRun(input: RunInput): RunResult {
-  const { instrument, column } = input;
-  let { method } = input;
-  const faults = methodFaults(method, instrument, column);
-  if (faults.length > 0) throw new Error(faults.join(" "));
+/**
+ * The run as the instrument delivered it: the method with this injection's seeded pump, oven
+ * and pH variation applied, and the factor on the injected volume. The trace and the spectra
+ * of a run are both computed from this, so they describe the same bands. The generator is
+ * returned at the point the detector noise starts from.
+ */
+function delivered(input: RunInput): { input: RunInput; injFactor: number; rng: Rng; buffer: Buffer | undefined; held: boolean } {
+  const { method } = input;
   const rng = makeRng(input.seed);
   const injFactor = 1 + (input.injRsd ?? INJECTION_RSD) * rng.gauss();
   // Run-to-run pump and oven variation: what makes replicate retention times scatter.
@@ -171,11 +169,21 @@ export function simulateRun(input: RunInput): RunResult {
   const tempShift = input.injRsd === 0 ? 0 : OVEN_SD_C * rng.gauss();
   // A buffer used outside its range does not hold pH, so the pH that reaches the column wanders from run to run.
   const buffer = method.buffer ? BUFFERS[method.buffer] : undefined;
-  const setPh = method.pH;
-  const held = !buffer || buffers(buffer, setPh);
+  const held = !buffer || buffers(buffer, method.pH);
   const pHShift = input.injRsd === 0 || !buffer ? 0 : (held ? PH_SD_BUFFERED : PH_SD_UNBUFFERED) * rng.gauss();
-  input = { ...input, method: { ...method, flowMlMin: method.flowMlMin * jitter, tempC: method.tempC + tempShift, pH: method.pH + pHShift } };
-  method = input.method;
+  return { input: { ...input, method: { ...method, flowMlMin: method.flowMlMin * jitter, tempC: method.tempC + tempShift, pH: method.pH + pHShift } }, injFactor, rng, buffer, held };
+}
+
+/** Simulate one injection. */
+export function simulateRun(input: RunInput): RunResult {
+  const { instrument, column } = input;
+  const faults = methodFaults(input.method, instrument, column);
+  if (faults.length > 0) throw new Error(faults.join(" "));
+  const setPh = input.method.pH;
+  const run = delivered(input);
+  const { rng, injFactor, buffer, held } = run;
+  input = run.input;
+  const method = input.method;
   const bands = computeBands(input, injFactor);
   const det = method.detector;
   const t0 = deadTimeMin(column, method.flowMlMin);
@@ -222,6 +230,10 @@ export function simulateRun(input: RunInput): RunResult {
     const i1 = Math.min(n - 1, Math.ceil((b.tR + span) / dt));
     for (let i = i0; i <= i1; i++) signal[i]! += b.area * emg(time[i]!, b.tR, b.sigma, b.tau);
   }
+  // Tallest point of the peaks as they will be recorded, before the solvent front and the
+  // background are added: tailing lowers an apex and co-elution raises one.
+  let tallest = 0;
+  if (det.kind === "uv") for (let i = 0; i < n; i++) if (signal[i]! > tallest) tallest = signal[i]!;
 
   if (det.kind === "uv") {
     // Unretained disturbance at the dead time: the sample solvent passing the cell.
@@ -258,8 +270,7 @@ export function simulateRun(input: RunInput): RunResult {
       wander += 0.02 * noise * rng.gauss();
       signal[i] = (observedAu - baseAu) * 1000 + noiseGain * (noise * rng.gauss() + flicker) + wander;
     }
-    const peakAu = bands.reduce((m, b) => (b.eluted ? Math.max(m, b.area / (b.sigma * 2.5066)) : m), 0);
-    if (peakAu > 1500) warnings.push("At least one peak exceeds 1500 mAU, where the detector response is no longer linear.");
+    if (tallest > 1500) warnings.push("At least one peak exceeds 1500 mAU, where the detector response is no longer linear.");
   } else {
     const bg = MS_BACKGROUND / det.rateHz;
     let saturated = false;
@@ -311,18 +322,31 @@ export function simulateRun(input: RunInput): RunResult {
   };
 }
 
-/** UV spectrum seen by a diode-array detector at time t, mAU on the given wavelength grid. Noise-free. */
+/**
+ * UV spectra seen by a diode-array detector at several times in a run, mAU on the given
+ * wavelength grid. Noise-free. The bands are those of the recorded trace: the same seeded
+ * run-to-run variation is applied, and they are worked out once for all the times asked for.
+ */
+export function spectraAt(input: RunInput, times: readonly number[], grid: readonly number[]): number[][] {
+  const run = delivered(input);
+  const bands = computeBands(run.input, run.injFactor);
+  const flow = run.input.method.flowMlMin;
+  return times.map((t) => {
+    const out = grid.map(() => 0);
+    for (const b of bands) {
+      if (!b.eluted) continue;
+      const shape = emg(t, b.tR, b.sigma, b.tau);
+      if (shape <= 0) continue;
+      const scale = (input.instrument.pathCm * b.molOnColumn) / (flow / 1000) * 1000 * shape;
+      grid.forEach((nm, i) => {
+        out[i]! += scale * epsilonAt(b.solute, nm);
+      });
+    }
+    return out;
+  });
+}
+
+/** UV spectrum at one time in a run. See `spectraAt`. */
 export function spectrumAt(input: RunInput, t: number, grid: readonly number[]): number[] {
-  const bands = computeBands(input);
-  const out = grid.map(() => 0);
-  for (const b of bands) {
-    if (!b.eluted) continue;
-    const shape = emg(t, b.tR, b.sigma, b.tau);
-    if (shape <= 0) continue;
-    const scale = (input.instrument.pathCm * b.molOnColumn) / (input.method.flowMlMin / 1000) * 1000 * shape;
-    grid.forEach((nm, i) => {
-      out[i]! += scale * epsilonAt(b.solute, nm);
-    });
-  }
-  return out;
+  return spectraAt(input, [t], grid)[0]!;
 }

@@ -87,19 +87,22 @@ export function migrate(m: MigrationInput): MigrationResult {
     const u = 1 / (t0 * (1 + kk));
     return { tau, phi, kk, u };
   };
-  const deriv = (tt: number, xx: number, vv: number): [number, number] => {
-    const { tau, phi, kk, u } = local(tt, xx);
+  const derivAt = ({ tau, phi, kk, u }: ReturnType<typeof local>, vv: number): [number, number] => {
     // du/dx = (k / (1 + k)^2) (d ln k / d phi) (d phi / d tau): negative in a rising gradient.
-    const dudx = (kk / ((1 + kk) * (1 + kk))) * dlnk(phi) * programSlope(program, tau);
+    // Where the programme is flat (isocratic, dwell, a hold) the term is zero and d ln k / d phi is not needed.
+    const slope = programSlope(program, tau);
+    const dudx = slope === 0 ? 0 : (kk / ((1 + kk) * (1 + kk))) * dlnk(phi) * slope;
     return [u, u * h(phi, kk) + 2 * vv * dudx];
   };
+  const deriv = (tt: number, xx: number, vv: number): [number, number] => derivAt(local(tt, xx), vv);
 
   // Step no larger than 1/400 of a dead time, and fine enough to resolve programme corners.
   const dtBase = t0 / (m.stepsPerT0 ?? 400);
   let last = local(0, 0);
   while (t < m.tMax) {
     const dt = Math.min(dtBase, m.tMax - t);
-    const [k1x, k1v] = deriv(t, x, v);
+    // `last` is the state at (t, x), worked out at the end of the previous step.
+    const [k1x, k1v] = derivAt(last, v);
     const [k2x, k2v] = deriv(t + dt / 2, x + (dt / 2) * k1x, v + (dt / 2) * k1v);
     const [k3x, k3v] = deriv(t + dt / 2, x + (dt / 2) * k2x, v + (dt / 2) * k2v);
     const [k4x, k4v] = deriv(t + dt, x + dt * k3x, v + dt * k3v);

@@ -17,7 +17,19 @@ const BASIS: Record<Basis, string> = {
   assumed: "Assumed: a typical value, with no measurement behind it.",
 };
 
-function simulateLiterature(app: App, l: LiteratureMethod): Array<{ soluteId: string; published: number; model: number; heldOut?: number }> {
+type LiteratureRow = { soluteId: string; published: number; model: number; heldOut?: number };
+/** The literature runs depend only on the data set, so each is computed once and kept. */
+const literatureRuns = new WeakMap<object, Map<string, LiteratureRow[]>>();
+
+function simulateLiterature(app: App, l: LiteratureMethod): LiteratureRow[] {
+  let kept = literatureRuns.get(app.catalog);
+  if (!kept) literatureRuns.set(app.catalog, (kept = new Map()));
+  let rows = kept.get(l.id);
+  if (!rows) kept.set(l.id, (rows = runLiterature(app, l)));
+  return rows;
+}
+
+function runLiterature(app: App, l: LiteratureMethod): LiteratureRow[] {
   const column = app.catalog.columns.get(l.method.columnId);
   const base = [...app.catalog.instruments.values()][0];
   if (!column || !base) return [];
@@ -48,7 +60,14 @@ function debrief(app: App): HTMLElement {
       { class: "panel" },
       h("h2", {}, "Debrief"),
       h("p", {}, "The debrief shows what was really in your sample, which compound each peak was, and the true retention parameters beside your fitted ones. Opening it is recorded in your notebook and printed on your report."),
-      h("button", { type: "button", id: "open-debrief", onClick: () => { s.debriefAt = s.runs.length; app.persist(); app.refresh(); } }, "Open the debrief"),
+      app.confirming === "debrief"
+        ? h(
+            "div",
+            { class: "note warn", role: "group", "aria-label": "Confirm opening the debrief" },
+            h("p", {}, `Opening the debrief cannot be undone. Your report will say that it was opened after ${s.runs.length} injection(s), and your instructor will see that. Open it when you have finished your own investigation.`),
+            h("div", { class: "row" }, h("button", { type: "button", id: "confirm-debrief", onClick: () => { s.debriefAt = s.runs.length; app.confirming = null; app.persist(); app.refresh(); } }, "Open it and record that"), h("button", { type: "button", class: "primary", id: "cancel-debrief", onClick: () => { app.confirming = null; app.refresh(); } }, "Not now")),
+          )
+        : h("button", { type: "button", id: "open-debrief", onClick: () => { app.confirming = "debrief"; app.refresh(); } }, "Open the debrief"),
     );
   }
   const truth = truthFor(c, s.seed);
@@ -105,7 +124,7 @@ function debrief(app: App): HTMLElement {
       rows.push(h("tr", {}, h("th", { scope: "row" }, app.soluteName(id)), h("td", {}, fixed(p.lnkw, 2)), h("td", {}, fixed(p.S1, 2)), h("td", {}, f ? fixed(f.lnkw, 2) : ""), h("td", {}, f ? fixed(f.S, 2) : ""), provCell(p.prov)));
     }
     blocks.push(
-      h("h3", {}, `True retention parameters on ${col.name}, at ${app.catalog.solutes.get(c.analytes[0]!)?.retention[col.id]?.MeCN?.tRefC ?? 30} °C, neutral form`),
+      h("h3", {}, `True retention parameters on ${col.name}, at ${app.catalog.solutes.get(c.analytes[0]!)?.retention[col.id]?.[run.record.method.modifier]?.tRefC ?? 30} °C, neutral form`),
       h("div", { class: "scroll" }, h("table", {}, h("thead", {}, h("tr", {}, ["Compound", "ln kw", "S", "Your ln kw", "Your S", "Where the true value comes from"].map((x, i) => h("th", { scope: "col", class: i === 5 ? "l" : "" }, x)))), h("tbody", {}, rows))),
       h("p", { class: "muted" }, `True column volume ${fixed(col.porosityTotal * Math.PI * (col.idMm / 20) ** 2 * (col.lengthMm / 10), 3)} mL. Your fit differs from the truth when the column volume you entered differs from this, because ln kw and S absorb the error.`),
     );
@@ -117,7 +136,7 @@ export function limitsView(app: App): HTMLElement {
   const c = app.lab.case;
   const lit = literature.filter((l) => l.caseId === c.id);
   const litBlocks = lit.map((l) => {
-    const rows = simulateLiterature(app, l).sort((a, b) => a.published - b.published);
+    const rows = [...simulateLiterature(app, l)].sort((a, b) => a.published - b.published);
     const err = rows.filter((r) => Number.isFinite(r.model)).map((r) => Math.abs(r.model / r.published - 1));
     const hasHeld = rows.some((r) => r.heldOut !== undefined);
     return h(

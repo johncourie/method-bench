@@ -111,3 +111,12 @@ export function table(headers: string[], rows: Array<Array<Child>>, caption?: st
     h("tbody", {}, rows.map((r) => h("tr", {}, r.map((c, i) => (i === 0 ? h("th", { scope: "row" }, c) : h("td", {}, c)))))),
   );
 }
+
+/** Hand the viewer a file made in the page. */
+export function download(name: string, text: string, type = "application/json"): void {
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([text], { type }));
+  a.download = name;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
