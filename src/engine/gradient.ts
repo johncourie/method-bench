@@ -80,10 +80,21 @@ export function migrate(m: MigrationInput): MigrationResult {
   let lo = Infinity;
   let hi = -Infinity;
 
+  // k and the plate height are functions of the composition alone. Through a dwell, a hold or an
+  // isocratic run the composition is the same from one stage to the next, and the values worked
+  // out for it are kept instead of being worked out again.
+  let kPhi = NaN;
+  let kKept = 0;
+  let hPhi = NaN;
+  let hKept = 0;
   const local = (tt: number, xx: number) => {
     const tau = tt - tD - xx * t0;
     const phi = programPhi(program, tau);
-    const kk = k(phi);
+    if (phi !== kPhi) {
+      kPhi = phi;
+      kKept = k(phi);
+    }
+    const kk = kKept;
     const u = 1 / (t0 * (1 + kk));
     return { tau, phi, kk, u };
   };
@@ -92,7 +103,11 @@ export function migrate(m: MigrationInput): MigrationResult {
     // Where the programme is flat (isocratic, dwell, a hold) the term is zero and d ln k / d phi is not needed.
     const slope = programSlope(program, tau);
     const dudx = slope === 0 ? 0 : (kk / ((1 + kk) * (1 + kk))) * dlnk(phi) * slope;
-    return [u, u * h(phi, kk) + 2 * vv * dudx];
+    if (phi !== hPhi) {
+      hPhi = phi;
+      hKept = h(phi, kk);
+    }
+    return [u, u * hKept + 2 * vv * dudx];
   };
   const deriv = (tt: number, xx: number, vv: number): [number, number] => derivAt(local(tt, xx), vv);
 

@@ -7,6 +7,14 @@ export function rateAt(r: Reaction, tempC: number): number {
   return r.kRefPerH * Math.exp((-r.eaKJ / R_KJ) * (1 / (tempC + T0_K) - 1 / (r.tRefC + T0_K)));
 }
 
+/** Most steps the stepped solution takes. */
+const MAX_STEPS = 20000;
+/**
+ * How closely the stepped amounts must match the exact ones to be kept, as a fraction of the
+ * largest amount.
+ */
+const AGREEMENT = 1e-6;
+
 interface Network {
   ids: string[];
   idx: Map<string, number>;
@@ -25,7 +33,7 @@ export function degrade(amounts: ReadonlyMap<string, number>, reactions: readonl
   const net: Network = { ids, idx: new Map(ids.map((id, i) => [id, i])), active };
   const y0 = ids.map((id) => state.get(id) ?? 0);
   const kMax = Math.max(...active.map((a) => a.k));
-  const steps = Math.min(20000, Math.max(50, Math.ceil(kMax * hours * 20)));
+  const steps = Math.min(MAX_STEPS, Math.max(50, Math.ceil(kMax * hours * 20)));
   // The stepped solution has a ceiling on its number of steps. Fourth-order Runge-Kutta is stable
   // only while the fastest loss, times the step, stays under about 2.79; a stress so long or so hot
   // that it does not makes the stepped solution diverge, and the network is then solved exactly
@@ -34,9 +42,22 @@ export function degrade(amounts: ReadonlyMap<string, number>, reactions: readonl
   const loss = new Map<string, number>();
   for (const { r, k } of active) loss.set(r.from, (loss.get(r.from) ?? 0) + k);
   const stable = (Math.max(...loss.values()) * hours) / steps <= 2.7;
-  let y = stable ? stepped(net, y0, hours, steps) : exact(net, y0, hours);
-  // Reactions that run both ways can be a little faster together than either is alone.
-  if (!y.every(Number.isFinite)) y = exact(net, y0, hours);
+  let y: number[];
+  if (!stable) y = exact(net, y0, hours);
+  else {
+    y = stepped(net, y0, hours, steps);
+    // Each loss being inside the limit does not make the stepped solution right. Two reactions that
+    // run both ways are faster together than either is alone, and can outrun the step: the amounts
+    // then grow without bound, and may stay finite. And where the step is too coarse for a chain of
+    // reactions, an intermediate is driven below zero and clipped, which makes material. Both can
+    // happen only at the ceiling on steps, so there the stepped amounts are held against the exact
+    // ones and kept only where the two agree.
+    if (steps === MAX_STEPS) {
+      const ref = exact(net, y0, hours);
+      const scale = Math.max(...y0, ...ref);
+      if (!y.every((v, i) => Math.abs(v - ref[i]!) <= AGREEMENT * scale)) y = ref;
+    } else if (!y.every(Number.isFinite)) y = exact(net, y0, hours);
+  }
   return new Map(ids.map((id, i) => [id, y[i]!]));
 }
 

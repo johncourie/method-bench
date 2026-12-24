@@ -11,6 +11,8 @@ import { loadSample, SAMPLES } from "../samples.ts";
 import { stamp } from "./reasoning.ts";
 
 let pending: { caseId: string; seed: string; instrumentId: string; student: string; requirePrediction: boolean } | null = null;
+/** The notebook that draft was begun in. Another notebook, however it arrived, starts a fresh one. */
+let pendingIn: unknown = null;
 
 // The cartoon. Three made-up compounds on a made-up column, to show one idea:
 // a stronger solvent brings everything out sooner and closer together.
@@ -218,6 +220,10 @@ function resume(app: App): HTMLElement {
 
 export function setupView(app: App): HTMLElement {
   const s = app.lab.session;
+  if (pendingIn !== app.lab) {
+    pendingIn = app.lab;
+    pending = null;
+  }
   const draft = pending ?? { caseId: s.caseId, seed: s.seed, instrumentId: s.instrumentId, student: s.student, requirePrediction: s.requirePrediction };
   pending = draft;
   const c = app.catalog.cases.get(draft.caseId)!;

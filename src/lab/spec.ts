@@ -3,7 +3,7 @@
 // peaks and the names the student gave them.
 
 import { mean, rsdPct } from "../engine/calibration.ts";
-import { quantify, runsOfMethod, type Calibration, type Response } from "./analysis.ts";
+import { neighbourResolution, quantify, runsOfMethod, type Calibration, type Response } from "./analysis.ts";
 import type { Lab } from "./session.ts";
 import type { Method } from "../engine/types.ts";
 
@@ -39,11 +39,11 @@ export function provisionalRange(lab: Lab, method: Method, soluteId: string, cal
     if (!used.has(ex.record.id)) continue;
     const peak = lab.peakOf(ex, soluteId);
     if (!peak) continue;
-    const next = ex.integration.peaks.find((p) => p.n === peak.n + 1);
-    if ((Number.isFinite(peak.resolution) && peak.resolution < SPEC_MIN_RS) || (next && Number.isFinite(next.resolution) && next.resolution < SPEC_MIN_RS)) crowded = true;
+    // A resolution that cannot be measured is not known to be enough.
+    if (!(neighbourResolution(ex.integration.peaks, peak) >= SPEC_MIN_RS)) crowded = true;
     if (peak.sn < SPEC_MIN_SN) weak = true;
   }
-  if (crowded) reasons.push(`In at least one sample run the peak is less than ${SPEC_MIN_RS} in resolution from a neighbour. Its area includes some of that neighbour, so change the method first.`);
+  if (crowded) reasons.push(`In at least one sample run the peak is less than ${SPEC_MIN_RS} in resolution from a neighbour, or so close to one that no resolution could be measured. Its area includes some of that neighbour, so change the method first.`);
   if (weak) reasons.push(`In at least one sample run the peak is less than ${SPEC_MIN_SN} times the noise. It is too small to measure well.`);
   const values = results.map((r) => r.mgPerG);
   const m = values.length ? mean(values) : NaN;

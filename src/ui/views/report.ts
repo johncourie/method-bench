@@ -61,7 +61,7 @@ export function reportView(app: App): HTMLElement {
       h("td", {}, cal?.fit ? fixed(cal.fit.r2, 4) : ""),
       h("td", {}, cal?.fit ? sig(cal.ql, 2) : ""),
       h("td", {}, sst ? fixed(sst.areaRsd, 2) : ""),
-      h("td", {}, sst && Number.isFinite(sst.resolutionMin) ? fixed(sst.resolutionMin, 2) : ""),
+      h("td", {}, sst ? (Number.isNaN(sst.resolutionMin) ? "not measurable" : Number.isFinite(sst.resolutionMin) ? fixed(sst.resolutionMin, 2) : "") : ""),
       h("td", {}, sum ? sig(sum.mean, 4) : "not determined"),
       h("td", {}, sum && Number.isFinite(sum.rsd) ? fixed(sum.rsd, 1) : ""),
       h("td", {}, sum && claim ? fixed((100 * sum.mean) / claim.mgPerG, 1) : ""),

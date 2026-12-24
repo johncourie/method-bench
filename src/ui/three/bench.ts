@@ -115,7 +115,8 @@ export class Bench {
   private beads: Array<{ mesh: Three.Mesh; curve: Three.Curve<Three.Vector3>; phase: number; mixed: boolean }> = [];
   private flowPhase = 0;
   private focus: ModuleId | null = null;
-  private fly: number | null = null;
+  /** A camera move under way: where it set out from, and when (ms). The one loop carries it out. */
+  private flight: { pos: [number, number, number]; look: [number, number, number]; start: number } | null = null;
   private goal = { pos: [0, 0, 0] as [number, number, number], look: [0, 0, 0] as [number, number, number] };
   private look: [number, number, number] = [0.4, 3, 0];
 
@@ -394,6 +395,19 @@ export class Bench {
       }
     }
 
+    // Camera: a short glide to the module that was asked for.
+    if (this.flight) {
+      const from = this.flight;
+      const u = still ? 1 : Math.min(1, Math.max(0, (now - from.start) / 260));
+      const e = u * u * (3 - 2 * u);
+      const mix = (a: [number, number, number], b: [number, number, number]): [number, number, number] => [a[0] + (b[0] - a[0]) * e, a[1] + (b[1] - a[1]) * e, a[2] + (b[2] - a[2]) * e];
+      this.camera.position.set(...mix(from.pos, this.goal.pos));
+      this.look = mix(from.look, this.goal.look);
+      this.camera.lookAt(...this.look);
+      if (u < 1) busy = true;
+      else this.flight = null;
+    }
+
     this.draw();
     if (busy) this.kick();
   }
@@ -492,29 +506,17 @@ export class Bench {
       this.goal = { pos: [6.0 * pull, 5.6, 15.4 * pull], look: [0.5, 3.75, 0] };
     }
     this.el.dispatchEvent(new CustomEvent("framed", { detail: module }));
-    this.kick();
-    if (this.fly !== null) cancelAnimationFrame(this.fly);
-    this.fly = null;
     if (instant || reducedMotion()) {
+      this.flight = null;
       this.camera.position.set(...this.goal.pos);
       this.look = [...this.goal.look];
       this.camera.lookAt(...this.look);
       this.draw();
-      return;
+    } else {
+      // The camera glides there. The loop moves it, as it moves everything else on the drawing.
+      this.flight = { pos: this.camera.position.toArray() as [number, number, number], look: [...this.look], start: performance.now() };
     }
-    const from = { pos: this.camera.position.toArray() as [number, number, number], look: [...this.look] as [number, number, number] };
-    const start = performance.now();
-    const step = (now: number): void => {
-      const u = Math.min(1, (now - start) / 260);
-      const e = u * u * (3 - 2 * u);
-      const mix = (a: [number, number, number], b: [number, number, number]): [number, number, number] => [a[0] + (b[0] - a[0]) * e, a[1] + (b[1] - a[1]) * e, a[2] + (b[2] - a[2]) * e];
-      this.camera.position.set(...mix(from.pos, this.goal.pos));
-      this.look = mix(from.look, this.goal.look);
-      this.camera.lookAt(...this.look);
-      this.draw();
-      this.fly = u < 1 ? requestAnimationFrame(step) : null;
-    };
-    this.fly = requestAnimationFrame(step);
+    this.kick();
   }
 
   /** Where a control is on the page, in client pixels. Used by tests, and useful for pointing at a control. */
@@ -604,8 +606,8 @@ export class Bench {
   }
 
   /** What is moving now. For tests. */
-  get motion(): { doorOpen: boolean; needleBusy: boolean; replaying: boolean } {
-    return { doorOpen: this.doorAngle < -1, needleBusy: this.needleRun !== null, replaying: this.replay !== null };
+  get motion(): { doorOpen: boolean; needleBusy: boolean; replaying: boolean; cameraMoving: boolean } {
+    return { doorOpen: this.doorAngle < -1, needleBusy: this.needleRun !== null, replaying: this.replay !== null, cameraMoving: this.flight !== null };
   }
 
   private draw(): void {

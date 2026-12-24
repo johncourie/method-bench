@@ -161,8 +161,10 @@ export function limitsView(app: App): HTMLElement {
   const ids = [...c.analytes, ...c.extraStandards];
   const provRows = ids.map((id) => {
     const s = app.catalog.solutes.get(id)!;
-    const first = c.columns.map((col) => s.retention[col]?.MeCN?.prov).find((p) => p);
-    const bases = [...new Set(c.columns.map((col) => s.retention[col]?.MeCN?.prov.basis).filter(Boolean))].join(", ");
+    // Every solvent B the case offers, not acetonitrile alone.
+    const provs = c.columns.flatMap((col) => c.modifiers.map((mod) => s.retention[col]?.[mod]?.prov)).filter((p) => p !== undefined);
+    const first = provs[0];
+    const bases = [...new Set(provs.map((p) => p.basis))].join(", ");
     return h("tr", {}, h("th", { scope: "row" }, s.name), h("td", { class: "l", style: "white-space:normal;min-width:240px" }, first ? [h("strong", {}, bases), `. ${first.note ?? ""}`] : "none"), s.ionization ? provCell(s.ionization.prov) : h("td", { class: "l" }, "treated as neutral"), provCell(s.uvProv));
   });
 

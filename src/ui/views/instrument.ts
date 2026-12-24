@@ -1,7 +1,7 @@
 import { pressureBar } from "../../engine/efficiency.ts";
 import { programPhi } from "../../engine/gradient.ts";
 import { maxPressure, methodFaults } from "../../engine/simulate.ts";
-import { BUFFERS, buffers } from "../../engine/tunables.ts";
+import { BUFFERS, buffers, METHOD_LIMITS } from "../../engine/tunables.ts";
 import type { Method } from "../../engine/types.ts";
 import { peakPurity, PURITY_LIMIT, SPECTRUM_GRID } from "../../lab/analysis.ts";
 import { describeSpec } from "../../lab/samples.ts";
@@ -194,7 +194,7 @@ function rail(app: App): HTMLElement {
     h(
       "div",
       { class: "row" },
-      h("button", { type: "button", class: "small", disabled: m.program.length >= 40, onClick: () => { const end = m.program[m.program.length - 1]!; m.program.push({ t: Math.min(240, end.t + 5), phi: end.phi }); app.refresh(); } }, "Add step"),
+      h("button", { type: "button", class: "small", disabled: m.program.length >= METHOD_LIMITS.steps, onClick: () => { const end = m.program[m.program.length - 1]!; m.program.push({ t: Math.min(240, end.t + 5), phi: end.phi }); app.refresh(); } }, "Add step"),
       h("button", { type: "button", class: "small", onClick: () => { m.program.sort((x, y) => x.t - y.t); app.refresh(); } }, "Sort by time"),
     ),
   ];
@@ -337,7 +337,12 @@ function resultPanel(app: App): HTMLElement {
     xLabel: "Time, min",
     yLabel: `Response, ${unit}`,
     markers: integration.peaks.map((p) => ({ x: p.tR, y: p.height + p.baseline, text: ex.names.has(p.n) ? `${p.n} ${app.soluteName(ex.names.get(p.n)!)}` : String(p.n) })),
-    drops: integration.peaks.flatMap((p) => (p.endKind === "valley" ? [{ x: p.tEnd, y0: integration.baseline[Math.round(p.tEnd / (result.time[1]! - result.time[0]!))] ?? 0, y1: result.signal[Math.round(p.tEnd / (result.time[1]! - result.time[0]!))] ?? 0 }] : [])),
+    drops: integration.peaks.flatMap((p) => {
+      if (p.endKind !== "valley") return [];
+      // The sample the boundary falls on, counted from the first point of the trace.
+      const i = Math.round((p.tEnd - result.time[0]!) / (result.time[1]! - result.time[0]!));
+      return [{ x: p.tEnd, y0: integration.baseline[i] ?? 0, y1: result.signal[i] ?? 0 }];
+    }),
     onPick: (x) => {
       // A click on a peak selects it: its row is marked and its spectrum opens.
       const hit = integration.peaks.find((p) => x >= p.tStart && x <= p.tEnd);
@@ -468,8 +473,8 @@ function spectrumPanel(app: App, ex: Executed): HTMLElement | null {
 let bench: Bench | null = null;
 let benchFailed = false;
 let benchLoading = false;
-/** The newest run already replayed on the drawing, so a redraw does not replay it. */
-let replayed = -1;
+/** The newest run already shown on the drawing, so a redraw does not replay it. */
+let replayed = 0;
 /** The notebook that count belongs to. */
 let replayedIn: unknown = null;
 
@@ -597,10 +602,11 @@ function chooseModule(app: App, id: ModuleId | null, focusField: boolean): void 
 function benchBlock(app: App): HTMLElement {
   // Short words on the buttons so they sit in one row; the full name is what assistive technology reads.
   const SHORT: Record<ModuleId, string> = { pump: "Pump", sampler: "Autosampler", oven: "Column", detector: "Detector", solvents: "Solvents" };
-  // Another notebook starts as a page visit does: its latest run is not replayed, the one after is.
+  // A notebook that is opened or loaded already holds its runs: none of them was just injected, so
+  // none is replayed. Every injection made from here on is, the first one of an empty notebook included.
   if (replayedIn !== app.lab) {
     replayedIn = app.lab;
-    replayed = -1;
+    replayed = app.lab.session.runs[app.lab.session.runs.length - 1]?.id ?? 0;
   }
   // A module chosen on the drawing itself opens its settings too. Read before the buttons are made, so they show it.
   const picked = bench?.focused ?? null;
@@ -629,19 +635,16 @@ function benchBlock(app: App): HTMLElement {
       b.update(readoutOf(app));
       // Replay a run that has just been injected: what the panels would have shown as it ran.
       if (last && last.id > replayed && app.selectedRun === last.id) {
-        const firstDraw = replayed === -1;
         replayed = last.id;
-        if (!firstDraw) {
-          const ex = app.lab.execute(last);
-          const col = app.lab.column(last.method.columnId);
-          const t = ex.result.time;
-          const n = 90;
-          const fmt = (v: number): string => (ex.result.unit === "mAU" ? `${v.toFixed(v < 100 ? 2 : 0)} mAU` : `${v.toExponential(1)} cps`);
-          b.play(Array.from({ length: n }, (_, i) => {
-            const k = Math.floor((i / (n - 1)) * (t.length - 1));
-            return { t: t[k]!, pctB: programPhi(last.method.program, t[k]!) * 100, pressure: pressureBar(col, last.method.flowMlMin, last.method.modifier, programPhi(last.method.program, t[k]! - ex.result.tDwell), last.method.tempC), signal: fmt(ex.result.signal[k]!) };
-          }));
-        }
+        const ex = app.lab.execute(last);
+        const col = app.lab.column(last.method.columnId);
+        const t = ex.result.time;
+        const n = 90;
+        const fmt = (v: number): string => (ex.result.unit === "mAU" ? `${v.toFixed(v < 100 ? 2 : 0)} mAU` : `${v.toExponential(1)} cps`);
+        b.play(Array.from({ length: n }, (_, i) => {
+          const k = Math.floor((i / (n - 1)) * (t.length - 1));
+          return { t: t[k]!, pctB: programPhi(last.method.program, t[k]!) * 100, pressure: pressureBar(col, last.method.flowMlMin, last.method.modifier, programPhi(last.method.program, t[k]! - ex.result.tDwell), last.method.tempC), signal: fmt(ex.result.signal[k]!) };
+        }));
       }
     });
   } else if (benchFailed) {

@@ -102,20 +102,21 @@ export function predictionBlock(app: App): HTMLElement {
   ];
   const opts = compoundOptions(app);
   const pick = (which: "a" | "b"): HTMLSelectElement => select(p[which], opts, (v) => { p[which] = v; app.refresh(); });
-  const value = (max: number): HTMLInputElement => {
+  // A retention time of zero is not a prediction, and injecting refuses it; the field refuses it too.
+  const value = (max: number, zero: boolean): HTMLInputElement => {
     const el = h("input", { type: "number", value: p.value === null ? "" : String(p.value), min: 0, max, step: "any", inputmode: "decimal" });
     el.addEventListener("change", () => {
       const v = el.value.trim() === "" ? NaN : Number(el.value);
-      p.value = Number.isFinite(v) && v >= 0 && v <= max ? v : null;
+      p.value = Number.isFinite(v) && (zero ? v >= 0 : v > 0) && v <= max ? v : null;
       if (p.value === null) el.value = "";
     });
     return el;
   };
   const detail =
     p.kind === "tR"
-      ? [field("Compound", pick("a")), field("Expected retention time, min", value(240))]
+      ? [field("Compound", pick("a")), field("Expected retention time, min", value(240, false))]
       : p.kind === "rs"
-        ? [field("First compound", pick("a")), field("Second compound", pick("b")), field("Expected resolution", value(100))]
+        ? [field("First compound", pick("a")), field("Second compound", pick("b")), field("Expected resolution", value(100, true))]
         : p.kind === "order"
           ? [field("Elutes first", pick("a")), field("Elutes second", pick("b"))]
           : [];
@@ -123,7 +124,7 @@ export function predictionBlock(app: App): HTMLElement {
     "div",
     {},
     field("What do you expect to see, and why?", text, required ? "This notebook asks for a prediction before each injection. It is fixed once you inject." : "Fixed once you inject, and printed in your report."),
-    h("div", { class: "cols", style: "margin-top:8px" }, field("A prediction to check", select(p.kind, kinds, (v) => { p.kind = v; app.refresh(); })), detail),
+    h("div", { class: "cols", style: "margin-top:8px" }, field("A prediction to check", select(p.kind, kinds, (v) => { if (v !== p.kind) p.value = null; p.kind = v; app.refresh(); })), detail),
     p.kind !== "none" ? h("p", { class: "muted", style: "margin-top:6px" }, "The comparison is made with the peaks you name in the run, so it appears once those peaks are named.") : null,
   );
 }

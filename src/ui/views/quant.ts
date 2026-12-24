@@ -59,7 +59,8 @@ export function totalsList(app: App, byId: ReadonlyMap<string, { mean: number } 
   for (const r of c.ratios) {
     const a = byId.get(r.num);
     const b = byId.get(r.den);
-    items.push(h("li", {}, `${r.label}: ${a && b ? sig(a.mean / b.mean, 3) : "needs both analytes"}`));
+    // A content at or below zero is a result outside the calibration, and a ratio made from it would mean nothing.
+    items.push(h("li", {}, `${r.label}: ${!a || !b ? "needs both analytes" : a.mean > 0 && b.mean > 0 ? sig(a.mean / b.mean, 3) : "not given, because a content is at or below zero"}`));
   }
   for (const t of c.totals) {
     const missing = t.terms.filter((x) => !byId.get(x.id));

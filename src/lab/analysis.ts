@@ -139,29 +139,57 @@ export interface Suitability {
   areaRsd: number;
   plates: number;
   symmetry: number;
-  /** Smallest resolution to a neighbouring integrated peak, across replicates. */
+  /** Smallest resolution to a neighbouring integrated peak, across replicates. Infinity with no neighbour, NaN when it could not be measured. */
   resolutionMin: number;
   runIds: number[];
 }
 
-/** Replicate statistics for one analyte over identical standard injections (same method, same vial). */
+/**
+ * Smallest resolution between a peak and the peaks on either side of it. Infinity when it has no
+ * neighbour. NaN when it has one and the resolution to it cannot be measured: a width at half
+ * height could not be read, because the two overlap above half height or one of them is cut off
+ * by the end of the run. A neighbour that cannot be measured is not a neighbour that is absent.
+ */
+export function neighbourResolution(peaks: readonly Peak[], p: Peak): number {
+  const next = peaks.find((q) => q.n === p.n + 1);
+  const before = p.n > 1 ? p.resolution : Infinity;
+  const after = next ? next.resolution : Infinity;
+  return Number.isNaN(before) || Number.isNaN(after) ? NaN : Math.min(before, after);
+}
+
+/** How a smallest resolution reads in a table: the number, "alone" with no neighbour, or that it could not be measured. */
+export function resolutionText(rs: number, digits = 2): string {
+  return Number.isNaN(rs) ? "not measurable" : Number.isFinite(rs) ? rs.toFixed(digits) : "alone";
+}
+
+/**
+ * What makes two standard injections replicates of each other, within one method: the same vial
+ * and the same injection volume. Suitability and the readiness line both use this, so they cannot
+ * disagree about what a replicate is.
+ */
+export function replicateKey(r: RunRecord & { spec: { kind: "standard" } }): string {
+  return `${r.method.injUl}|${standardKey(r.spec)}`;
+}
+
+/**
+ * Replicate statistics for one analyte over identical standard injections (same method, same vial,
+ * same injection volume). The largest set of replicates is used; between sets of the same size,
+ * the one at the injection volume of `method`, then the earliest.
+ */
 export function suitability(lab: Lab, method: Method, soluteId: string): Suitability | null {
   const groups = new Map<string, Executed[]>();
   for (const ex of runsOfMethod(lab, method)) {
     const r = ex.record;
-    if (!isPlainStandard(r) || r.method.injUl !== method.injUl) continue;
+    if (!isPlainStandard(r)) continue;
     if (!lab.peakOf(ex, soluteId)) continue;
-    const key = standardKey(r.spec);
+    const key = replicateKey(r);
     groups.set(key, [...(groups.get(key) ?? []), ex]);
   }
-  const best = [...groups.values()].sort((a, b) => b.length - a.length)[0];
+  const atVolume = (g: Executed[]): number => (g[0]!.record.method.injUl === method.injUl ? 1 : 0);
+  const best = [...groups.values()].sort((a, b) => b.length - a.length || atVolume(b) - atVolume(a))[0];
   if (!best || best.length < 2) return null;
   const peaks = best.map((ex) => lab.peakOf(ex, soluteId)!);
-  const resolutions = best.map((ex) => {
-    const p = lab.peakOf(ex, soluteId)!;
-    const next = ex.integration.peaks.find((q) => q.n === p.n + 1);
-    return Math.min(Number.isFinite(p.resolution) ? p.resolution : Infinity, next && Number.isFinite(next.resolution) ? next.resolution : Infinity);
-  });
+  const resolutions = best.map((ex, i) => neighbourResolution(ex.integration.peaks, peaks[i]!));
   return {
     soluteId,
     n: best.length,
@@ -170,7 +198,8 @@ export function suitability(lab: Lab, method: Method, soluteId: string): Suitabi
     areaRsd: rsdPct(peaks.map((p) => p.area)),
     plates: finiteMean(peaks.map((p) => p.plates)),
     symmetry: finiteMean(peaks.map((p) => p.symmetry)),
-    resolutionMin: Math.min(...resolutions),
+    // One replicate that cannot be measured makes the smallest unknown.
+    resolutionMin: resolutions.some(Number.isNaN) ? NaN : Math.min(...resolutions),
     runIds: best.map((ex) => ex.record.id),
   };
 }

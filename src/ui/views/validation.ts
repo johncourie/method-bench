@@ -1,6 +1,6 @@
-import { peakPurity, PURITY_LIMIT, quantify, recoveries, runsOfMethod, suitability } from "../../lab/analysis.ts";
+import { neighbourResolution, peakPurity, PURITY_LIMIT, quantify, recoveries, resolutionText, runsOfMethod, suitability } from "../../lab/analysis.ts";
 import { rsdPct } from "../../engine/calibration.ts";
-import { methodKey } from "../../lab/session.ts";
+import { ID_WINDOW, methodKey } from "../../lab/session.ts";
 import type { App } from "../app.ts";
 import { field, fixed, h, numberInput, sig } from "../dom.ts";
 import { methodSummary } from "./instrument.ts";
@@ -29,7 +29,7 @@ export function validationRows(app: App, soluteId: string): Array<{ item: string
     parts.push("no blank run");
     spec = "gap";
   } else {
-    const hit = blanks.some((ex) => ex.integration.peaks.some((p) => Math.abs(p.tR - tR) / tR < 0.025));
+    const hit = blanks.some((ex) => ex.integration.peaks.some((p) => Math.abs(p.tR - tR) / tR < ID_WINDOW));
     parts.push(hit ? "blank shows a peak at the analyte position" : "blank clean at the analyte position");
     if (hit) spec = "fail";
   }
@@ -38,10 +38,10 @@ export function validationRows(app: App, soluteId: string): Array<{ item: string
     spec = spec === "fail" ? "fail" : "gap";
   } else {
     const p = app.lab.peakOf(sample, soluteId)!;
-    const next = sample.integration.peaks.find((q) => q.n === p.n + 1);
-    const rs = Math.min(Number.isFinite(p.resolution) ? p.resolution : Infinity, next && Number.isFinite(next.resolution) ? next.resolution : Infinity);
-    parts.push(`resolution to nearest peak in the sample ${Number.isFinite(rs) ? fixed(rs, 2) : "not limited"}`);
-    if (rs < 1.5) spec = "fail";
+    const rs = neighbourResolution(sample.integration.peaks, p);
+    // No width at half height could be read on the peak or its neighbour, so the two are not shown to be apart.
+    parts.push(Number.isNaN(rs) ? "resolution to the nearest peak in the sample could not be measured, because the peaks overlap or one is cut off" : `resolution to nearest peak in the sample ${Number.isFinite(rs) ? fixed(rs, 2) : "not limited"}`);
+    if (!(rs >= 1.5)) spec = "fail";
     if (m.detector.kind === "uv") {
       const pur = peakPurity(app.lab, sample, p);
       parts.push(Number.isNaN(pur.match) ? "peak too small for a spectral purity check" : `spectral match across the peak ${fixed(pur.match, 1)} of 1000`);
@@ -54,8 +54,7 @@ export function validationRows(app: App, soluteId: string): Array<{ item: string
   const stressedOk = stressed.filter((ex) => {
     const p = app.lab.peakOf(ex, soluteId);
     if (!p) return false;
-    const next = ex.integration.peaks.find((q) => q.n === p.n + 1);
-    return Math.min(Number.isFinite(p.resolution) ? p.resolution : Infinity, next && Number.isFinite(next.resolution) ? next.resolution : Infinity) >= 1.5;
+    return neighbourResolution(ex.integration.peaks, p) >= 1.5;
   });
   parts.push(stressed.length ? `${stressed.length} stressed solution(s) run with this method, analyte named and resolved (Rs at least 1.5) in ${stressedOk.length}` : "no forced-degradation run");
   if (stressed.length === 0 && spec === "ok") spec = "gap";
@@ -97,7 +96,9 @@ export function validationRows(app: App, soluteId: string): Array<{ item: string
 
   // Robustness: runs that differ from the reference in exactly one setting.
   const varied = robustness(app, soluteId);
-  rows.push({ item: "Robustness", evidence: varied.length ? `${varied.length} deliberate variation(s) run; smallest resolution ${fixed(Math.min(...varied.map((v) => v.rs)), 2)}` : "no run that differs from the method in exactly one setting", status: varied.length >= 3 ? (Math.min(...varied.map((v) => v.rs)) >= 1.5 ? "ok" : "fail") : "gap" });
+  // One variation whose resolution could not be measured makes the smallest unknown, and unknown does not meet a limit.
+  const worstRs = varied.some((v) => Number.isNaN(v.rs)) ? NaN : Math.min(...varied.map((v) => v.rs));
+  rows.push({ item: "Robustness", evidence: varied.length ? `${varied.length} deliberate variation(s) run; smallest resolution ${Number.isFinite(worstRs) ? fixed(worstRs, 2) : Number.isNaN(worstRs) ? "not measurable" : "not limited"}` : "no run that differs from the method in exactly one setting", status: varied.length >= 3 ? (worstRs >= 1.5 ? "ok" : "fail") : "gap" });
   return rows;
 }
 
@@ -130,8 +131,7 @@ export function robustness(app: App, soluteId: string): Varied[] {
     // Names do not carry across methods, so match the analyte by elution position among named peaks of this run.
     const p = app.lab.peakOf(ex, soluteId);
     if (!p) continue;
-    const next = ex.integration.peaks.find((q) => q.n === p.n + 1);
-    const rs = Math.min(Number.isFinite(p.resolution) ? p.resolution : Infinity, next && Number.isFinite(next.resolution) ? next.resolution : Infinity);
+    const rs = neighbourResolution(ex.integration.peaks, p);
     out.push({ runId: r.id, change: diffs[0]!, tR: p.tR, dTR: p.tR - refT, rs });
   }
   return out;
@@ -148,7 +148,7 @@ export function validationView(app: App): HTMLElement {
     if (!s) return h("tr", {}, h("th", { scope: "row" }, app.soluteName(id)), h("td", { class: "l", colspan: 7 }, "needs at least two replicate injections of one standard with this peak named"));
     // In a gradient the plate number is only apparent, so it is shown but not judged.
     const ok = s.areaRsd <= k.areaRsd && s.resolutionMin >= k.resolution && s.symmetry >= k.symLo && s.symmetry <= k.symHi && (gradient || s.plates >= k.plates);
-    return h("tr", {}, h("th", { scope: "row" }, app.soluteName(id)), h("td", {}, String(s.n)), h("td", {}, fixed(s.tRMean, 2)), h("td", {}, fixed(s.areaRsd, 2)), h("td", {}, Number.isFinite(s.resolutionMin) ? fixed(s.resolutionMin, 2) : "alone"), h("td", {}, fixed(s.symmetry, 2)), h("td", {}, Number.isFinite(s.plates) ? String(Math.round(s.plates)) : "n/a"), h("td", {}, verdict(ok)));
+    return h("tr", {}, h("th", { scope: "row" }, app.soluteName(id)), h("td", {}, String(s.n)), h("td", {}, fixed(s.tRMean, 2)), h("td", {}, fixed(s.areaRsd, 2)), h("td", {}, resolutionText(s.resolutionMin)), h("td", {}, fixed(s.symmetry, 2)), h("td", {}, Number.isFinite(s.plates) ? String(Math.round(s.plates)) : "n/a"), h("td", {}, verdict(ok)));
   });
 
   const rob = robustness(app, app.analysis.solute);
@@ -183,7 +183,7 @@ export function validationView(app: App): HTMLElement {
       h("div", { class: "scroll" }, h("table", {}, h("thead", {}, h("tr", {}, h("th", { scope: "col" }, "Characteristic"), h("th", { scope: "col", class: "l" }, "What the notebook shows"), h("th", { scope: "col", class: "l" }, "Status"))), h("tbody", {}, val.map((r) => h("tr", {}, h("th", { scope: "row" }, r.item), h("td", { class: "l", style: "white-space:normal" }, r.evidence), h("td", { class: "l" }, mark(r.status))))))),
       h("p", { class: "muted", style: "margin-top:8px" }, "Reference points used here, after ICH Q2(R2): response at five or more levels; accuracy from nine determinations over three levels; system precision from six injections; repeatability from six independent preparations; three or more deliberate variations for robustness. These are common minimums, and the acceptance limits applied (recovery 90 to 110%, residuals within 5%) are placeholders for the limits a real method would justify. Intermediate precision needs different days, analysts or instruments and is outside this bench."),
       rob.length
-        ? h("div", { class: "scroll", style: "margin-top:10px" }, h("table", {}, h("caption", {}, "Deliberate variations"), h("thead", {}, h("tr", {}, ["Run", "Changed", "tR, min", "Shift, min", "Rs, smallest"].map((x, i) => h("th", { scope: "col", class: i === 1 ? "l" : "" }, x)))), h("tbody", {}, rob.map((v) => h("tr", {}, h("th", { scope: "row" }, String(v.runId)), h("td", { class: "l" }, v.change), h("td", {}, fixed(v.tR, 2)), h("td", {}, fixed(v.dTR, 2)), h("td", {}, Number.isFinite(v.rs) ? fixed(v.rs, 2) : "alone"))))))
+        ? h("div", { class: "scroll", style: "margin-top:10px" }, h("table", {}, h("caption", {}, "Deliberate variations"), h("thead", {}, h("tr", {}, ["Run", "Changed", "tR, min", "Shift, min", "Rs, smallest"].map((x, i) => h("th", { scope: "col", class: i === 1 ? "l" : "" }, x)))), h("tbody", {}, rob.map((v) => h("tr", {}, h("th", { scope: "row" }, String(v.runId)), h("td", { class: "l" }, v.change), h("td", {}, fixed(v.tR, 2)), h("td", {}, fixed(v.dTR, 2)), h("td", {}, resolutionText(v.rs)))))))
         : null,
     ),
   );
